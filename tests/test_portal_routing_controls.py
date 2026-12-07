@@ -149,9 +149,7 @@ async def test_operator_reads_and_changes_persistent_rollout(
     )
     resolver = MagicMock()
     resolver.load = AsyncMock(return_value=before)
-    update = AsyncMock(
-        return_value=RoutingControlChangeResult(after_model, change)
-    )
+    update = AsyncMock(return_value=RoutingControlChangeResult(after_model, change))
     audit = AsyncMock()
     monkeypatch.setattr(
         "app.api.routes.portal_admin.DatabaseRoutingControlResolver",
@@ -159,6 +157,8 @@ async def test_operator_reads_and_changes_persistent_rollout(
     )
     monkeypatch.setattr("app.api.routes.portal_admin.change_routing_control", update)
     monkeypatch.setattr("app.api.routes.portal_admin.append_audit_event", audit)
+    webhooks = AsyncMock()
+    monkeypatch.setattr("app.api.routes.portal_admin.enqueue_webhook_event", webhooks)
     database = MagicMock()
     database.commit = AsyncMock()
     database.rollback = AsyncMock()
@@ -206,14 +206,14 @@ async def test_emergency_baseline_is_audited(
     audit = AsyncMock()
     monkeypatch.setattr("app.api.routes.portal_admin.emergency_baseline", emergency)
     monkeypatch.setattr("app.api.routes.portal_admin.append_audit_event", audit)
+    webhooks = AsyncMock()
+    monkeypatch.setattr("app.api.routes.portal_admin.enqueue_webhook_event", webhooks)
     database = MagicMock()
     database.commit = AsyncMock()
     database.rollback = AsyncMock()
 
     response = await emergency_admin_routing_baseline(
-        EmergencyBaselineRequest(
-            reason="Provider incident", confirmation="EMERGENCY_BASELINE"
-        ),
+        EmergencyBaselineRequest(reason="Provider incident", confirmation="EMERGENCY_BASELINE"),
         operator_identity(),
         database,
     )
@@ -234,9 +234,7 @@ async def test_operational_summary_exposes_aggregates_and_grafana_link(
         window_hours=24,
         request_count=10,
         concentration=(RoutingConcentration("openai", "model-a", 8, 0.8),),
-        classifier_distribution=(
-            ClassifierDistribution("coding", "medium", 6, 0.6),
-        ),
+        classifier_distribution=(ClassifierDistribution("coding", "medium", 6, 0.6),),
         current_cost_usd=Decimal("1.2"),
         previous_cost_usd=Decimal("1"),
         cost_drift_percent=20,
@@ -252,9 +250,7 @@ async def test_operational_summary_exposes_aggregates_and_grafana_link(
         lambda *_args: resolver,
     )
     build = AsyncMock(return_value=summary)
-    monkeypatch.setattr(
-        "app.api.routes.portal_admin.build_routing_operational_summary", build
-    )
+    monkeypatch.setattr("app.api.routes.portal_admin.build_routing_operational_summary", build)
 
     response = await get_admin_routing_operational_summary(
         operator_identity(), MagicMock(), Settings(_env_file=None), 24

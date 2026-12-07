@@ -317,6 +317,25 @@ fail closed, and raw keys or prompts are never stored in the idempotency index.
 Configure completed and processing retention with `IDEMPOTENCY_TTL_SECONDS`
 and `IDEMPOTENCY_PROCESSING_TTL_SECONDS`.
 
+Organization owners can create signed HTTPS webhook endpoints at
+`/v1/portal/organizations/{id}/webhooks` for budget, provider-health,
+evaluation, and rollout events. The signing secret is returned only on creation
+or rotation. Each canonical JSON delivery includes a stable event ID,
+`X-Gateway-Timestamp`, and `X-Gateway-Signature: v1=<HMAC-SHA256>`. Receivers
+should reject timestamps older than five minutes and deduplicate the event ID.
+Transient network errors, `408`, `429`, and `5xx` responses retry with bounded
+exponential backoff; permanent `4xx` responses fail immediately. Run
+`llm-gateway-dispatch-webhooks` from a scheduler or worker to process the durable
+outbox. Delivery attempts and status are visible from the endpoint's
+`/deliveries` route.
+
+Webhook and future bring-your-own-provider secrets use versioned AES-256-GCM
+envelope encryption. Production requires `SECRET_ENCRYPTION_KEYS` as a
+comma-separated `version:base64-key` key ring and
+`SECRET_ENCRYPTION_ACTIVE_VERSION`. Keep old versions configured while records
+are rotated; a database backup without the external key ring cannot decrypt
+stored secrets.
+
 Retryable provider failures open the provider/model circuit after five
 consecutive failures by default. Configure the threshold and cooldown with
 `PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD` and
@@ -328,7 +347,8 @@ multi-replica deployment isolates failures independently in each replica.
 Request bodies are limited to 1 MiB by default; change the ceiling with
 `MAX_REQUEST_BODY_BYTES`. Configure `TRUSTED_HOSTS` as a comma-separated list.
 Development permits `*`, while production refuses to start with a wildcard or
-the development API-key pepper. Production also disables `/docs`, `/redoc`, and
+the development API-key pepper or without an explicit encryption key ring.
+Production also disables `/docs`, `/redoc`, and
 `/openapi.json`, and adds HSTS alongside no-sniff, frame, referrer, permissions,
 and no-store response headers.
 

@@ -95,6 +95,7 @@ from app.schemas.portal_admin import (
     ScoreVersionListResponse,
     ScoreVersionResponse,
 )
+from app.webhooks.service import enqueue_webhook_event
 
 router = APIRouter(prefix="/v1/portal/admin", tags=["Portal administration"])
 
@@ -424,6 +425,16 @@ async def change_admin_routing_rollout(
                 "reason": payload.reason,
             },
         )
+        await enqueue_webhook_event(
+            database,
+            organization_id=None,
+            event_type="rollout.changed",
+            data={
+                "mode": after.mode,
+                "canary_percent": after.rollout.percentage,
+                "configuration_version": result.configuration.version,
+            },
+        )
         await database.commit()
     except RoutingControlError as exc:
         await database.rollback()
@@ -461,6 +472,17 @@ async def emergency_admin_routing_baseline(
             event_data={
                 "after": serialize_runtime(runtime),
                 "reason": payload.reason,
+            },
+        )
+        await enqueue_webhook_event(
+            database,
+            organization_id=None,
+            event_type="rollout.changed",
+            data={
+                "mode": runtime.mode,
+                "canary_percent": runtime.rollout.percentage,
+                "configuration_version": result.configuration.version,
+                "emergency": True,
             },
         )
         await database.commit()
@@ -700,6 +722,19 @@ async def execute_admin_evaluation_run(
             resource_type="evaluation_run",
             resource_id=str(run_id),
             event_data={
+                "provider": run.provider,
+                "model": run.model,
+                "completed_cases": summary.completed_cases,
+                "failed_cases": summary.failed_cases,
+                "total_cost_usd": str(summary.total_cost_usd),
+            },
+        )
+        await enqueue_webhook_event(
+            database,
+            organization_id=None,
+            event_type="evaluation.completed",
+            data={
+                "run_id": str(run_id),
                 "provider": run.provider,
                 "model": run.model,
                 "completed_cases": summary.completed_cases,

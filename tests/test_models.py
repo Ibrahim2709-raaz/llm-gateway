@@ -26,6 +26,8 @@ from app.db.models import (
     UsageRecord,
     User,
     UserActionToken,
+    WebhookDelivery,
+    WebhookEndpoint,
 )
 
 
@@ -57,6 +59,8 @@ def test_initial_database_tables_are_registered() -> None:
         UsageRecord.__tablename__,
         User.__tablename__,
         UserActionToken.__tablename__,
+        WebhookDelivery.__tablename__,
+        WebhookEndpoint.__tablename__,
     }
 
 

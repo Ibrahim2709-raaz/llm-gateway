@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = Field(default=1_048_576, ge=1_024, le=52_428_800)
     trusted_hosts: str = "*"
     gateway_api_key_pepper: SecretStr = SecretStr(DEFAULT_DEVELOPMENT_API_KEY_PEPPER)
+    secret_encryption_keys: SecretStr | None = None
+    secret_encryption_active_version: str = "v1"
     browser_session_ttl_seconds: int = Field(default=604_800, ge=300, le=2_592_000)
     browser_session_touch_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     email_verification_ttl_seconds: int = Field(default=86_400, ge=300, le=604_800)
@@ -184,6 +186,11 @@ class Settings(BaseSettings):
             raise ValueError("TRUSTED_HOSTS must contain at least one host")
         if self.app_env == "production" and "*" in self.trusted_host_list:
             raise ValueError("TRUSTED_HOSTS must not contain '*' in production")
+        if self.app_env == "production" and (
+            self.secret_encryption_keys is None
+            or not self.secret_encryption_keys.get_secret_value().strip()
+        ):
+            raise ValueError("SECRET_ENCRYPTION_KEYS is required in production")
         return self
 
     @field_validator("intelligent_routing_customer_allowlist")

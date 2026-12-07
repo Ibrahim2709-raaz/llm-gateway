@@ -31,8 +31,10 @@ footprint. The portal playground remains deliberately simple while the public
 API now supports cancellation-aware SSE delivery with final usage metadata.
 Milestone 3 is complete. Milestone 4 is in progress: structured-output,
 function-tool contracts, replay-safe idempotency, and buffered streaming are
-complete; webhooks, SDKs, and generated reference material remain. Milestones 5
-through 7 remain post-MVP product increments.
+complete. Signed, retryable webhook delivery now has a durable outbox,
+timestamped HMAC verification, replay-safe event IDs, one-time secret rotation,
+and delivery inspection. Typed SDKs and generated reference material remain.
+Milestones 5 through 7 remain post-MVP product increments.
 
 ## Product principles
 
@@ -132,6 +134,10 @@ idempotency keys now make completed chat retries replay-safe without repeating
 provider calls, usage, or budget settlement. Streaming requests use real SSE
 framing with a final exact-usage event and disconnect detection; the provider
 result is settled before delivery so cancellation cannot leak a reservation.
+Organization webhook endpoints now encrypt signing secrets with a versioned
+AES-GCM key ring, expose those secrets only on creation or rotation, and record
+bounded retry outcomes. Rollout and evaluation-completion changes enqueue
+privacy-safe events transactionally.
 
 ### Work
 

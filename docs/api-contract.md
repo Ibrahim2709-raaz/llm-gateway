@@ -82,6 +82,26 @@ The portal usage response extends the gateway totals with
 `threshold_reached`, or `limit_reached`; it is derived entirely from usage and
 budget metadata.
 
+Organization owners manage signed HTTPS callbacks at
+`/v1/portal/organizations/{organization_id}/webhooks`. Creation and secret
+rotation return a `whsec_` signing secret once; list and delivery APIs never
+return its ciphertext or plaintext. Supported event types are
+`budget.threshold_reached`, `budget.limit_reached`,
+`provider.health_changed`, `evaluation.completed`, `evaluation.failed`, and
+`rollout.changed`. Local and non-public IP literals are rejected; production
+deployments should also enforce an outbound network allowlist to prevent DNS
+rebinding from reaching private services.
+
+Webhook requests contain canonical JSON and the headers
+`X-Gateway-Event-Id`, `X-Gateway-Timestamp`, and
+`X-Gateway-Signature: v1=<hex-hmac-sha256>`. The signed message is
+`<timestamp>.<raw-body>`. Consumers should verify the signature before parsing,
+reject timestamps outside a five-minute window, and store event IDs to make
+processing replay-safe. The durable dispatcher retries transport failures,
+`408`, `429`, and `5xx` responses with bounded exponential backoff; other `4xx`
+responses fail permanently. Owners can inspect attempts without seeing event
+secrets or customer prompts.
+
 Create a client and its first key after applying database migrations:
 
 ```bash

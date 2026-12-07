@@ -166,14 +166,8 @@ def test_admin_model_catalog_is_in_openapi_contract(client: TestClient) -> None:
     assert "/v1/portal/admin/evaluations/scores" in response.json()["paths"]
     assert "/v1/portal/admin/evaluations/datasets" in response.json()["paths"]
     assert "/v1/portal/admin/evaluations/preflight" in response.json()["paths"]
-    assert (
-        "/v1/portal/admin/evaluations/runs/{run_id}/execute"
-        in response.json()["paths"]
-    )
-    assert (
-        "/v1/portal/admin/evaluations/scores/activation"
-        in response.json()["paths"]
-    )
+    assert "/v1/portal/admin/evaluations/runs/{run_id}/execute" in response.json()["paths"]
+    assert "/v1/portal/admin/evaluations/scores/activation" in response.json()["paths"]
 
 
 @pytest.mark.anyio
@@ -365,6 +359,8 @@ async def test_confirmed_evaluation_execution_is_audited(
     )
     audit = AsyncMock()
     monkeypatch.setattr("app.api.routes.portal_admin.append_audit_event", audit)
+    webhooks = AsyncMock()
+    monkeypatch.setattr("app.api.routes.portal_admin.enqueue_webhook_event", webhooks)
     database = MagicMock()
     database.get = AsyncMock(return_value=run)
     database.commit = AsyncMock()
@@ -381,6 +377,7 @@ async def test_confirmed_evaluation_execution_is_audited(
     assert response.status == "completed"
     service.execute.assert_awaited_once_with(run.id)
     assert audit.await_count == 2
+    webhooks.assert_awaited_once()
     assert database.commit.await_count == 2
 
 
@@ -429,9 +426,7 @@ async def test_score_activation_is_attributed_and_audited(
 async def test_operator_publishes_draft_scores_with_audit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    summary = CandidateScoreSummary(
-        score_version="scores-v2", score_count=2, sample_count=20
-    )
+    summary = CandidateScoreSummary(score_version="scores-v2", score_count=2, sample_count=20)
     publish = AsyncMock(return_value=summary)
     audit = AsyncMock()
     monkeypatch.setattr("app.api.routes.portal_admin.create_candidate_scores", publish)
@@ -449,9 +444,7 @@ async def test_operator_publishes_draft_scores_with_audit(
     )
 
     assert response.score_count == 2
-    publish.assert_awaited_once_with(
-        database, run_id=run_id, score_version="scores-v2"
-    )
+    publish.assert_awaited_once_with(database, run_id=run_id, score_version="scores-v2")
     audit.assert_awaited_once()
     database.commit.assert_awaited_once()
 
@@ -495,15 +488,30 @@ async def test_operator_can_inspect_evaluation_summaries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     run = EvaluationRunView(
-        id=uuid4(), dataset_name="smoke", dataset_version="1.0", provider="mock",
-        model="mock-1", status="completed", runner_version="runner-v1", case_count=3,
-        failed_case_count=1, average_score=0.5, total_cost_usd=Decimal("0"),
-        started_at=NOW, completed_at=NOW,
+        id=uuid4(),
+        dataset_name="smoke",
+        dataset_version="1.0",
+        provider="mock",
+        model="mock-1",
+        status="completed",
+        runner_version="runner-v1",
+        case_count=3,
+        failed_case_count=1,
+        average_score=0.5,
+        total_cost_usd=Decimal("0"),
+        started_at=NOW,
+        completed_at=NOW,
     )
     score = ScoreVersionView(
-        provider="mock", model="mock-1", score_version="scores-v1", status="draft",
-        score_count=2, sample_count=3, weighted_quality_score=0.5,
-        task_categories=("reasoning",), valid_until=None,
+        provider="mock",
+        model="mock-1",
+        score_version="scores-v1",
+        status="draft",
+        score_count=2,
+        sample_count=3,
+        weighted_quality_score=0.5,
+        task_categories=("reasoning",),
+        valid_until=None,
     )
     monkeypatch.setattr(
         "app.api.routes.portal_admin.list_evaluation_runs", AsyncMock(return_value=[run])
@@ -524,19 +532,24 @@ async def test_failure_endpoint_never_exposes_prompts_or_outputs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     failure = EvaluationFailureView(
-        result_id=uuid4(), case_external_id="case-1", task_category="coding",
-        difficulty="simple", outcome="failed", score=Decimal("0"),
-        error_code="provider_error", prompt_tokens=2, completion_tokens=0,
-        cost_usd=Decimal("0"), latency_ms=10,
+        result_id=uuid4(),
+        case_external_id="case-1",
+        task_category="coding",
+        difficulty="simple",
+        outcome="failed",
+        score=Decimal("0"),
+        error_code="provider_error",
+        prompt_tokens=2,
+        completion_tokens=0,
+        cost_usd=Decimal("0"),
+        latency_ms=10,
     )
     monkeypatch.setattr(
         "app.api.routes.portal_admin.list_evaluation_failures",
         AsyncMock(return_value=[failure]),
     )
 
-    response = await list_admin_evaluation_failures(
-        uuid4(), operator_identity(), MagicMock(), 100
-    )
+    response = await list_admin_evaluation_failures(uuid4(), operator_identity(), MagicMock(), 100)
 
     serialized = response.model_dump()
     assert serialized["prompts_exposed"] is False
@@ -606,9 +619,7 @@ async def test_pricing_review_conflict_rolls_back(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(GatewayError) as error:
         await review_admin_pricing_proposal(
             uuid4(),
-            ReviewPricingProposalRequest(
-                decision="approved", review_note="Checked source."
-            ),
+            ReviewPricingProposalRequest(decision="approved", review_note="Checked source."),
             operator_identity(),
             database,
         )
