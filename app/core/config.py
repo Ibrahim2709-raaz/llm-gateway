@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     portal_email_rate_limit_window_seconds: int = Field(default=900, ge=60, le=86_400)
     response_cache_enabled: bool = True
     response_cache_ttl_seconds: int = Field(default=300, ge=1, le=86_400)
+    idempotency_ttl_seconds: int = Field(default=86_400, ge=60, le=604_800)
+    idempotency_processing_ttl_seconds: int = Field(default=300, ge=30, le=3_600)
     intelligent_routing_enabled: bool = False
     intelligent_routing_shadow_enabled: bool = False
     intelligent_routing_canary_percent: int = Field(default=100, ge=0, le=100)

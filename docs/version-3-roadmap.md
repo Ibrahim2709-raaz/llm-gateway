@@ -128,7 +128,9 @@ Status: in progress. The versioned request contract now accepts text, JSON,
 JSON Schema, and function-tool declarations; both baseline and evidence-driven
 routers require matching provider and score capabilities before execution.
 OpenAI, Anthropic, and local OpenAI-compatible adapters translate the supported
-contracts and normalize function calls in responses.
+contracts and normalize function calls in responses. Customer-scoped
+idempotency keys now make completed chat retries replay-safe without repeating
+provider calls, usage, or budget settlement.
 
 ### Work
 

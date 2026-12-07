@@ -310,6 +310,13 @@ remaining, and reset headers; rejected requests return `429` and `Retry-After`.
 The gateway fails closed with `503 rate_limit_unavailable` if Redis cannot make
 a safe rate-limit decision.
 
+Chat clients can safely retry a request with `Idempotency-Key`. Identical
+completed retries reuse the original result without a second provider call,
+usage charge, or budget settlement. Conflicting keys and concurrent attempts
+fail closed, and raw keys or prompts are never stored in the idempotency index.
+Configure completed and processing retention with `IDEMPOTENCY_TTL_SECONDS`
+and `IDEMPOTENCY_PROCESSING_TTL_SECONDS`.
+
 Retryable provider failures open the provider/model circuit after five
 consecutive failures by default. Configure the threshold and cooldown with
 `PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD` and

@@ -10,6 +10,9 @@ All notable changes to this project are documented in this file.
   formats and function-tool declarations, hard capability filtering in both
   baseline and evidence-driven routing, native OpenAI and Anthropic adapter
   translation, and normalized assistant tool-call responses.
+- Customer-scoped chat idempotency keys backed by fail-closed Redis claims,
+  canonical request fingerprints, conflict and in-progress protection, and
+  completed response replay without duplicate provider cost or usage.
 
 - A platform-operator-only model catalog in the portal showing configured
   availability, price estimates, context metadata, capabilities, latency,

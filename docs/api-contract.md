@@ -134,6 +134,7 @@ make an atomic decision, the gateway fails closed with
 POST /v1/chat/completions
 Content-Type: application/json
 Authorization: Bearer gw_live_example
+Idempotency-Key: chat-request-01
 ```
 
 ### Example request
@@ -188,6 +189,27 @@ Authorization: Bearer gw_live_example
 - `max_cost_usd` is a hard limit. The router removes candidates whose estimated
   cost exceeds it.
 - `disable_cache` bypasses both cache reads and writes.
+
+### Safe retries
+
+Clients may attach an `Idempotency-Key` containing 1 to 200 letters, numbers,
+periods, underscores, colons, or hyphens. The key is scoped to the authenticated
+customer and this operation. The gateway stores only an HMAC-derived lookup key
+and a SHA-256 request fingerprint; raw keys and prompts are not placed in Redis.
+
+The first accepted request returns `Idempotency-Replayed: false`. A completed
+retry with the same key and identical canonical request returns the original
+completion without another provider call, usage charge, or budget settlement
+and includes `Idempotency-Replayed: true`. The replay receives the current
+transport request ID so the response body and `X-Request-ID` remain consistent.
+
+Reusing a key with a different request returns `409
+idempotency_key_conflict`. A concurrent retry while the first request is still
+running returns `409 idempotency_request_in_progress` with `Retry-After`. If
+Redis cannot make a safe atomic claim, the request fails before a provider call
+with `503 idempotency_unavailable`. Completed records expire after
+`IDEMPOTENCY_TTL_SECONDS`; processing claims use the shorter
+`IDEMPOTENCY_PROCESSING_TTL_SECONDS` fail-closed window.
 
 For `model: "auto"`, the gateway classifies the task as `simple`, `medium`, or
 `complex`. It removes candidates that violate provider allowlists, task
