@@ -11,9 +11,11 @@ messages, choices, and token usage. Gateway-specific request controls use the
 object. Clients that ignore unknown response fields can continue using the
 standard completion fields.
 
-The endpoint supports non-streaming text, JSON, JSON Schema, and function-tool
-declarations. A request with `stream: true` still receives a validation error;
-server-sent streaming and cancellation are the next Milestone 4 protocol step.
+The endpoint supports text, JSON, JSON Schema, function-tool declarations, and
+server-sent event delivery. Streaming uses the same routing, retry, budget, and
+usage lifecycle as a normal completion. Provider execution and exact usage
+settlement finish before the gateway emits the buffered SSE body, so a client
+disconnect cannot strand a reservation or cause a second charge.
 
 ## Authentication
 
@@ -177,7 +179,12 @@ Idempotency-Key: chat-request-01
   adapters forward it.
 - `max_tokens` is between `1` and `32768`, subject to the selected model's
   context limit.
-- `stream` must be `false` in the MVP.
+- `stream: true` returns `text/event-stream`. Events use the
+  `chat.completion.chunk` shape, the final JSON event includes exact `usage` and
+  `gateway` metadata, and the stream ends with `data: [DONE]`. The gateway checks
+  for disconnects between chunks and stops delivery immediately. Streaming
+  requests cannot currently use `Idempotency-Key`; retries should start a new
+  stream.
 - `response_format` accepts `text`, `json_object`, or `json_schema`. A JSON
   Schema request includes a stable name, schema object, and optional strict and
   description fields.
@@ -210,6 +217,11 @@ Redis cannot make a safe atomic claim, the request fails before a provider call
 with `503 idempotency_unavailable`. Completed records expire after
 `IDEMPOTENCY_TTL_SECONDS`; processing claims use the shorter
 `IDEMPOTENCY_PROCESSING_TTL_SECONDS` fail-closed window.
+
+Streaming requests reject `Idempotency-Key` with
+`400 idempotency_streaming_unsupported`. Usage has already been settled exactly
+once before streamed delivery begins, so disconnecting and retrying never leaves
+an open budget reservation.
 
 For `model: "auto"`, the gateway classifies the task as `simple`, `medium`, or
 `complex`. It removes candidates that violate provider allowlists, task

@@ -27,13 +27,12 @@ immutable audit history without using an operator CLI.
 Two roadmap items remain intentionally outside the MVP. The responsive portal
 uses dependency-free HTML, CSS, and JavaScript served by FastAPI instead of a
 separate React deployment, reducing the launch attack surface and operational
-footprint. Server-sent streaming remains in Milestone 4 because cancellation
-and exact usage settlement require a gateway-wide protocol change; the MVP
-playground follows the current non-streaming API contract. Milestone 3 is
-complete. Milestone 4 is in progress: structured-output and function-tool
-contracts now participate in hard routing constraints, while streaming,
-idempotency, webhooks, SDKs, and generated reference material remain. Milestones
-5 through 7 remain post-MVP product increments.
+footprint. The portal playground remains deliberately simple while the public
+API now supports cancellation-aware SSE delivery with final usage metadata.
+Milestone 3 is complete. Milestone 4 is in progress: structured-output,
+function-tool contracts, replay-safe idempotency, and buffered streaming are
+complete; webhooks, SDKs, and generated reference material remain. Milestones 5
+through 7 remain post-MVP product increments.
 
 ## Product principles
 
@@ -130,7 +129,9 @@ routers require matching provider and score capabilities before execution.
 OpenAI, Anthropic, and local OpenAI-compatible adapters translate the supported
 contracts and normalize function calls in responses. Customer-scoped
 idempotency keys now make completed chat retries replay-safe without repeating
-provider calls, usage, or budget settlement.
+provider calls, usage, or budget settlement. Streaming requests use real SSE
+framing with a final exact-usage event and disconnect detection; the provider
+result is settled before delivery so cancellation cannot leak a reservation.
 
 ### Work
 

@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 import pytest
@@ -104,7 +105,6 @@ def test_provider_filter_can_make_request_unavailable(client: TestClient) -> Non
 @pytest.mark.parametrize(
     "invalid_fields",
     [
-        {"stream": True},
         {"temperature": 2.1},
         {"max_tokens": 0},
         {"messages": []},
@@ -132,6 +132,46 @@ def test_chat_accepts_a_system_only_message(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["choices"][0]["message"]["content"] == "Mock response: Be concise."
+
+
+def test_chat_stream_emits_sse_chunks_final_usage_and_done(client: TestClient) -> None:
+    response = client.post(
+        "/v1/chat/completions",
+        json={
+            "model": "mock-1",
+            "messages": [{"role": "user", "content": "Stream this answer"}],
+            "stream": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache"
+    events = [line.removeprefix("data: ") for line in response.text.splitlines() if line]
+    assert events[-1] == "[DONE]"
+    payloads = [json.loads(event) for event in events[:-1]]
+    assert payloads[0]["choices"][0]["delta"] == {"role": "assistant"}
+    assert (
+        "".join(payload["choices"][0]["delta"].get("content", "") for payload in payloads)
+        == "Mock response: Stream this answer"
+    )
+    assert payloads[-1]["choices"][0]["finish_reason"] == "stop"
+    assert payloads[-1]["usage"]["total_tokens"] > 0
+    assert payloads[-1]["gateway"]["provider"] == "mock"
+
+
+def test_streaming_rejects_idempotency_key(client: TestClient) -> None:
+    response = client.post(
+        "/v1/chat/completions",
+        headers={"Idempotency-Key": "stream-once"},
+        json={
+            "messages": [{"role": "user", "content": "Hello"}],
+            "stream": True,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "idempotency_streaming_unsupported"
 
 
 @pytest.mark.parametrize(

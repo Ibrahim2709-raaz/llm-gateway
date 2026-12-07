@@ -1,8 +1,12 @@
-from typing import Annotated
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from typing import Annotated, Any
 from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, Header, Request, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import AuthenticatedClient, authenticate_api_key
@@ -106,8 +110,17 @@ async def create_chat_completion(
             pattern=r"^[A-Za-z0-9._:-]+$",
         ),
     ] = None,
-) -> ChatCompletionResponse:
+) -> ChatCompletionResponse | Response:
     response.headers.update(rate_limit.headers())
+    if payload.stream and idempotency_key is not None:
+        raise GatewayError(
+            "Idempotency-Key is not supported for streaming requests.",
+            code="idempotency_streaming_unsupported",
+            error_type="invalid_request_error",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            param="Idempotency-Key",
+        )
+
     request_hash: str | None = None
     if idempotency_key is not None:
         request_hash = canonical_request_hash(payload)
@@ -159,6 +172,16 @@ async def create_chat_completion(
         UUID(request.state.request_id),
         authenticated_client.client_id,
     )
+    if payload.stream:
+        return StreamingResponse(
+            _stream_chat_response(request, result),
+            media_type="text/event-stream",
+            headers={
+                **rate_limit.headers(),
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
     if idempotency_key is not None and request_hash is not None:
         try:
             await idempotency_store.complete(
@@ -178,3 +201,76 @@ async def create_chat_completion(
             )
         response.headers["Idempotency-Replayed"] = "false"
     return result
+
+
+async def _stream_chat_response(
+    request: Request,
+    result: ChatCompletionResponse,
+) -> AsyncIterator[str]:
+    """Emit a settled completion as SSE without leaving usage reservations open."""
+
+    choice = result.choices[0]
+    base: dict[str, Any] = {
+        "id": result.id,
+        "object": "chat.completion.chunk",
+        "created": result.created,
+        "model": result.model,
+    }
+    try:
+        yield _sse({**base, "choices": [{"index": 0, "delta": {"role": "assistant"}}]})
+        if choice.message.content:
+            for offset in range(0, len(choice.message.content), 128):
+                if await request.is_disconnected():
+                    logger.info(
+                        "chat_stream_disconnected",
+                        request_id=str(result.gateway.request_id),
+                    )
+                    return
+                yield _sse(
+                    {
+                        **base,
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {"content": choice.message.content[offset : offset + 128]},
+                            }
+                        ],
+                    }
+                )
+                await asyncio.sleep(0)
+        if choice.message.tool_calls:
+            yield _sse(
+                {
+                    **base,
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {
+                                "tool_calls": [
+                                    tool_call.model_dump(mode="json")
+                                    for tool_call in choice.message.tool_calls
+                                ]
+                            },
+                        }
+                    ],
+                }
+            )
+        yield _sse(
+            {
+                **base,
+                "choices": [{"index": 0, "delta": {}, "finish_reason": choice.finish_reason}],
+                "usage": result.usage.model_dump(mode="json"),
+                "gateway": result.gateway.model_dump(mode="json"),
+            }
+        )
+        yield "data: [DONE]\n\n"
+    except asyncio.CancelledError:
+        logger.info(
+            "chat_stream_cancelled",
+            request_id=str(result.gateway.request_id),
+        )
+        raise
+
+
+def _sse(payload: dict[str, Any]) -> str:
+    return f"data: {json.dumps(payload, separators=(',', ':'))}\n\n"

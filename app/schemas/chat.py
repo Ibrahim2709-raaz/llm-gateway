@@ -95,7 +95,7 @@ class ChatCompletionRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=512, ge=1, le=32768)
-    stream: Literal[False] = False
+    stream: bool = False
     response_format: ResponseFormat = Field(default_factory=TextResponseFormat)
     tools: list[FunctionTool] | None = Field(default=None, min_length=1, max_length=128)
     tool_choice: ToolChoice = "auto"
