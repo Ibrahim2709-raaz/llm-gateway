@@ -125,7 +125,7 @@ def upgrade() -> None:
         ),
     )
     op.create_foreign_key(
-        "fk_usage_records_provider_account_id_organization_provider_credentials",
+        "fk_usage_records_provider_account_id_org_provider_credentials",
         "usage_records",
         "organization_provider_credentials",
         ["provider_account_id"],
