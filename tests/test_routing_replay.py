@@ -80,7 +80,7 @@ def test_offline_replay_passes_policy_safe_deterministic_matrix() -> None:
     )
 
     report = run_offline_replay(
-        EvidenceDrivenRouter((cheap, strong)),
+        EvidenceDrivenRouter((cheap, strong), now=NOW),
         (scenario,),
     )
 
@@ -102,7 +102,7 @@ def test_offline_replay_detects_budget_breach_independently() -> None:
         remaining_budget_usd=Decimal("0"),
     )
 
-    report = run_offline_replay(EvidenceDrivenRouter((provider,)), (scenario,))
+    report = run_offline_replay(EvidenceDrivenRouter((provider,), now=NOW), (scenario,))
 
     assert report.passed is False
     assert [violation.code for violation in report.violations] == [
@@ -127,7 +127,7 @@ def test_offline_replay_detects_disallowed_provider_in_tampered_plan() -> None:
         operational_stats={},
     )
 
-    report = run_offline_replay(EvidenceDrivenRouter((provider,)), (scenario,))
+    report = run_offline_replay(EvidenceDrivenRouter((provider,), now=NOW), (scenario,))
 
     assert report.passed is True
     assert report.violations == ()

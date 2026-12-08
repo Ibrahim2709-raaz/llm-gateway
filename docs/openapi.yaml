@@ -1,549 +1,5619 @@
 openapi: 3.1.0
 info:
-  title: LLM Gateway API
+  title: LLM Gateway
+  description: Multi-provider LLM gateway
   version: 0.3.0
-  description: Multi-provider LLM chat gateway MVP contract.
-servers:
-  - url: http://localhost:8000
-    description: Local development
-tags:
-  - name: Chat
-  - name: Usage
-  - name: Health
-  - name: Observability
 paths:
   /v1/chat/completions:
     post:
-      tags: [Chat]
+      tags:
+      - Chat
+      summary: Create Chat Completion
       operationId: createChatCompletion
-      summary: Create a routed chat completion
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/RequestId"
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 200
+            pattern: ^[A-Za-z0-9._:-]+$
+          - type: 'null'
+          title: Idempotency-Key
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ChatCompletionRequest"
+              $ref: '#/components/schemas/ChatCompletionRequest'
       responses:
-        "200":
-          description: Completion created or returned from cache.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
-            X-RateLimit-Limit:
-              $ref: "#/components/headers/RateLimitLimit"
-            X-RateLimit-Remaining:
-              $ref: "#/components/headers/RateLimitRemaining"
-            X-RateLimit-Reset:
-              $ref: "#/components/headers/RateLimitReset"
+        '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ChatCompletionResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "402":
-          $ref: "#/components/responses/BudgetExceeded"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "413":
-          $ref: "#/components/responses/RequestTooLarge"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "502":
-          $ref: "#/components/responses/ProviderError"
-        "503":
-          $ref: "#/components/responses/Unavailable"
-        "504":
-          $ref: "#/components/responses/ProviderTimeout"
-  /v1/usage:
-    get:
-      tags: [Usage]
-      operationId: getUsageSummary
-      summary: Get authenticated customer usage for a calendar month
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/RequestId"
-        - name: period
-          in: query
-          required: true
-          description: Calendar month in YYYY-MM format.
-          schema:
-            type: string
-            pattern: "^[1-9][0-9]{3}-(0[1-9]|1[0-2])$"
-            example: 2026-10
-      responses:
-        "200":
-          description: Usage summary.
-          headers:
-            X-Request-ID:
-              $ref: "#/components/headers/RequestId"
+                $ref: '#/components/schemas/ChatCompletionResponse'
+        '422':
+          description: Validation Error
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UsageSummary"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "422":
-          $ref: "#/components/responses/ValidationError"
+                $ref: '#/components/schemas/HTTPValidationError'
   /health/live:
     get:
-      tags: [Health]
+      tags:
+      - Health
+      summary: Liveness
       operationId: getLiveness
-      summary: Check whether the gateway process is alive
-      security: []
       responses:
-        "200":
-          description: Process is alive.
+        '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/HealthResponse"
+                $ref: '#/components/schemas/LivenessResponse'
   /health/ready:
     get:
-      tags: [Health]
+      tags:
+      - Health
+      summary: Readiness
       operationId: getReadiness
-      summary: Check required gateway dependencies
-      security: []
       responses:
-        "200":
-          description: Gateway is ready.
+        '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ReadinessResponse"
-        "503":
-          description: A required dependency is unavailable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReadinessResponse"
-  /metrics:
+                $ref: '#/components/schemas/ReadinessResponse'
+  /v1/usage:
     get:
-      tags: [Observability]
-      operationId: getPrometheusMetrics
-      summary: Export bounded operational metrics for Prometheus
-      security: []
-      responses:
-        "200":
-          description: Prometheus text exposition format.
-          content:
-            text/plain:
-              schema:
-                type: string
-components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: Gateway API key
-  parameters:
-    RequestId:
-      name: X-Request-ID
-      in: header
-      required: false
-      description: Optional caller-provided UUID used for tracing.
-      schema:
-        type: string
-        format: uuid
-  headers:
-    RequestId:
-      description: Gateway request UUID.
-      schema:
-        type: string
-        format: uuid
-    RateLimitLimit:
-      description: Maximum requests allowed in the current window.
-      schema:
-        type: integer
-        minimum: 1
-    RateLimitRemaining:
-      description: Requests remaining in the current window.
-      schema:
-        type: integer
-        minimum: 0
-    RateLimitReset:
-      description: Unix timestamp when the current window expires.
-      schema:
-        type: integer
-        minimum: 1
-  schemas:
-    ChatMessage:
-      type: object
-      additionalProperties: false
-      required: [role, content]
-      properties:
-        role:
+      tags:
+      - Usage
+      summary: Get Usage Summary
+      operationId: getUsageSummary
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: period
+        in: query
+        required: true
+        schema:
           type: string
-          enum: [system, user, assistant, tool]
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageSummaryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/register:
+    post:
+      tags:
+      - Portal authentication
+      summary: Register Account
+      operationId: registerPortalAccount
+      requestBody:
         content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterAccountRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterAccountResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/verify-email:
+    post:
+      tags:
+      - Portal authentication
+      summary: Verify Email
+      operationId: verifyPortalEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/verify-email/resend:
+    post:
+      tags:
+      - Portal authentication
+      summary: Resend Email Verification
+      operationId: resendPortalEmailVerification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendVerificationRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResendVerificationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/password-reset/request:
+    post:
+      tags:
+      - Portal authentication
+      summary: Password Reset Request
+      operationId: requestPortalPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetRequestBody'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetRequestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/password-reset/confirm:
+    post:
+      tags:
+      - Portal authentication
+      summary: Password Reset Confirm
+      operationId: confirmPortalPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/login:
+    post:
+      tags:
+      - Portal authentication
+      summary: Login
+      operationId: loginPortalAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserSessionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/logout:
+    post:
+      tags:
+      - Portal authentication
+      summary: Logout
+      operationId: logoutPortalAccount
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/auth/me:
+    get:
+      tags:
+      - Portal authentication
+      summary: Current Account
+      operationId: getCurrentPortalAccount
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentAccountResponse'
+  /v1/portal/auth/organizations/{organization_id}/activate:
+    post:
+      tags:
+      - Portal authentication
+      summary: Activate Organization
+      operationId: activatePortalOrganization
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials:
+    post:
+      tags:
+      - Portal governance
+      summary: Create Credential
+      operationId: createPortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProviderCredentialRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal governance
+      summary: List Credentials
+      operationId: listPortalProviderCredentials
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}/rotate:
+    post:
+      tags:
+      - Portal governance
+      summary: Rotate Credential
+      operationId: rotatePortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateProviderCredentialRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}/test:
+    post:
+      tags:
+      - Portal governance
+      summary: Test Credential
+      operationId: testPortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderConnectionTestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}:
+    delete:
+      tags:
+      - Portal governance
+      summary: Disable Credential
+      operationId: disablePortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/policy:
+    get:
+      tags:
+      - Portal governance
+      summary: Get Policy
+      operationId: getPortalGovernancePolicy
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernancePolicyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - Portal governance
+      summary: Update Policy
+      operationId: updatePortalGovernancePolicy
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovernancePolicyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernancePolicyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/models:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Models
+      operationId: listAdminModels
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelCatalogResponse'
+  /v1/portal/admin/pricing-proposals:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Pricing Proposals
+      operationId: listAdminPricingProposals
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingProposalListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - Portal administration
+      summary: Create Admin Pricing Proposal
+      operationId: createAdminPricingProposal
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePricingProposalRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingProposalResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/routing/policies:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Routing Policies
+      operationId: listAdminRoutingPolicies
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingPolicyListResponse'
+  /v1/portal/admin/routing/policies/activation:
+    post:
+      tags:
+      - Portal administration
+      summary: Change Admin Routing Policy
+      operationId: changeAdminRoutingPolicy
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoutingPolicyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingPolicyActivationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/routing/rollout:
+    get:
+      tags:
+      - Portal administration
+      summary: Get Admin Routing Rollout
+      operationId: getAdminRoutingRollout
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingRolloutResponse'
+    put:
+      tags:
+      - Portal administration
+      summary: Change Admin Routing Rollout
+      operationId: changeAdminRoutingRollout
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRoutingRolloutRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingRolloutResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/routing/summary:
+    get:
+      tags:
+      - Portal administration
+      summary: Get Admin Routing Operational Summary
+      operationId: getAdminRoutingOperationalSummary
+      parameters:
+      - name: window_hours
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 720
+          minimum: 1
+          default: 24
+          title: Window Hours
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingOperationalSummaryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/routing/rollout/emergency-baseline:
+    post:
+      tags:
+      - Portal administration
+      summary: Emergency Admin Routing Baseline
+      operationId: emergencyAdminRoutingBaseline
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmergencyBaselineRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingRolloutResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/datasets:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Evaluation Datasets
+      operationId: listAdminEvaluationDatasets
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationDatasetListResponse'
+  /v1/portal/admin/evaluations/preflight:
+    post:
+      tags:
+      - Portal administration
+      summary: Preview Admin Evaluation Run
+      operationId: previewAdminEvaluationRun
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationPreflightRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationPreflightResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/runs:
+    post:
+      tags:
+      - Portal administration
+      summary: Create Admin Evaluation Run
+      operationId: createAdminEvaluationRun
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEvaluationRunRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationRunResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Evaluation Runs
+      operationId: listAdminEvaluationRuns
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationRunListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/runs/{run_id}/failures:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Evaluation Failures
+      operationId: listAdminEvaluationFailures
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Run Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 100
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationFailureListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/runs/{run_id}/execute:
+    post:
+      tags:
+      - Portal administration
+      summary: Execute Admin Evaluation Run
+      operationId: executeAdminEvaluationRun
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Run Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecuteEvaluationRunRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationExecutionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/runs/{run_id}/scores:
+    post:
+      tags:
+      - Portal administration
+      summary: Publish Admin Evaluation Scores
+      operationId: publishAdminEvaluationScores
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Run Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishEvaluationScoresRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishEvaluationScoresResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/scores:
+    get:
+      tags:
+      - Portal administration
+      summary: List Admin Score Versions
+      operationId: listAdminScoreVersions
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreVersionListResponse'
+  /v1/portal/admin/evaluations/scores/compare:
+    get:
+      tags:
+      - Portal administration
+      summary: Compare Admin Score Version
+      operationId: compareAdminScoreVersion
+      parameters:
+      - name: provider
+        in: query
+        required: true
+        schema:
           type: string
           minLength: 1
-    RoutingOptions:
-      type: object
-      additionalProperties: false
-      properties:
-        strategy:
+          maxLength: 64
+          title: Provider
+      - name: model
+        in: query
+        required: true
+        schema:
           type: string
-          enum: [balanced, cost, latency, quality]
-          default: balanced
-        allowed_providers:
+          minLength: 1
+          maxLength: 128
+          title: Model
+      - name: score_version
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          title: Score Version
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreComparisonResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/evaluations/scores/activation:
+    post:
+      tags:
+      - Portal administration
+      summary: Change Admin Score Activation
+      operationId: changeAdminScoreActivation
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeScoreActivationRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreActivationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/admin/pricing-proposals/{proposal_id}/review:
+    post:
+      tags:
+      - Portal administration
+      summary: Review Admin Pricing Proposal
+      operationId: reviewAdminPricingProposal
+      parameters:
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Proposal Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewPricingProposalRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingProposalResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/audit-events:
+    get:
+      tags:
+      - Portal audit
+      summary: List Audit Events
+      operationId: listPortalAuditEvents
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/audit-events/export.csv:
+    get:
+      tags:
+      - Portal audit
+      summary: Export Audit Events
+      operationId: exportPortalAuditEvents
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/members:
+    get:
+      tags:
+      - Portal members
+      summary: List Members
+      operationId: listPortalOrganizationMembers
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembersResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/invitations:
+    post:
+      tags:
+      - Portal members
+      summary: Create Invitation
+      operationId: createPortalOrganizationInvitation
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInvitationRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/invitations/accept:
+    post:
+      tags:
+      - Portal members
+      summary: Accept Invitation
+      operationId: acceptPortalOrganizationInvitation
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptInvitationRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedInvitationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/invitations/accept-new:
+    post:
+      tags:
+      - Portal members
+      summary: Accept New User Invitation
+      operationId: acceptPortalInvitationForNewUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptNewUserInvitationRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserSessionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/members/{membership_id}:
+    patch:
+      tags:
+      - Portal members
+      summary: Update Member
+      operationId: updatePortalOrganizationMember
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: membership_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Membership Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationMemberRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMemberResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/playground/preview:
+    post:
+      tags:
+      - Portal playground
+      summary: Preview Playground Request
+      operationId: previewPortalPlaygroundRequest
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatCompletionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaygroundPreviewResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/playground/completions:
+    post:
+      tags:
+      - Portal playground
+      summary: Create Playground Completion
+      operationId: createPortalPlaygroundCompletion
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatCompletionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatCompletionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/api-keys:
+    post:
+      tags:
+      - Portal API keys
+      summary: Create Api Key
+      operationId: createPortalApiKey
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApiKeyRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedApiKeyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal API keys
+      summary: List Api Keys
+      operationId: listPortalApiKeys
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/api-keys/{api_key_id}:
+    delete:
+      tags:
+      - Portal API keys
+      summary: Revoke Api Key
+      operationId: revokePortalApiKey
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: api_key_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Api Key Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyRevokedResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/api-keys/{api_key_id}/rotate:
+    post:
+      tags:
+      - Portal API keys
+      summary: Rotate Api Key
+      operationId: rotatePortalApiKey
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: api_key_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Api Key Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RotatedApiKeyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/usage:
+    get:
+      tags:
+      - Portal usage
+      summary: Get Portal Usage Summary
+      operationId: getPortalUsageSummary
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalUsageSummaryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/preview:
+    get:
+      tags:
+      - Portal usage
+      summary: Get Financial Preview
+      operationId: getPortalFinancialPreview
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialSummaryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/budgets/{period}:
+    put:
+      tags:
+      - Portal usage
+      summary: Update Portal Budget
+      operationId: updatePortalBudget
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Period
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBudgetRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/routing/decisions:
+    get:
+      tags:
+      - Portal routing
+      summary: List Routing Decisions
+      operationId: listPortalRoutingDecisions
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingDecisionListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/routing/preference:
+    get:
+      tags:
+      - Portal routing
+      summary: Get Routing Preference
+      operationId: getPortalRoutingPreference
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingPreferenceResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - Portal routing
+      summary: Update Routing Preference
+      operationId: updatePortalRoutingPreference
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRoutingPreferenceRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoutingPreferenceResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/service-accounts:
+    post:
+      tags:
+      - Portal service accounts
+      summary: Create Portal Service Account
+      operationId: createPortalServiceAccount
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServiceAccountRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedServiceAccountResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal service accounts
+      summary: List Portal Service Accounts
+      operationId: listPortalServiceAccounts
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceAccountListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/service-accounts/{service_account_id}:
+    delete:
+      tags:
+      - Portal service accounts
+      summary: Revoke Portal Service Account
+      operationId: revokePortalServiceAccount
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: service_account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Service Account Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceAccountRevokedResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/webhooks:
+    post:
+      tags:
+      - Portal webhooks
+      summary: Create Endpoint
+      operationId: createPortalWebhookEndpoint
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWebhookEndpointRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedWebhookEndpointResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal webhooks
+      summary: List Endpoints
+      operationId: listPortalWebhookEndpoints
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpointListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/webhooks/{endpoint_id}/rotate-secret:
+    post:
+      tags:
+      - Portal webhooks
+      summary: Rotate Secret
+      operationId: rotatePortalWebhookSecret
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: endpoint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Endpoint Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RotatedWebhookSecretResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/webhooks/{endpoint_id}:
+    delete:
+      tags:
+      - Portal webhooks
+      summary: Disable Endpoint
+      operationId: disablePortalWebhookEndpoint
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: endpoint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Endpoint Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/webhooks/{endpoint_id}/deliveries:
+    get:
+      tags:
+      - Portal webhooks
+      summary: List Deliveries
+      operationId: listPortalWebhookDeliveries
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: endpoint_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Endpoint Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    AcceptInvitationRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          minLength: 16
+          format: password
+          title: Token
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      title: AcceptInvitationRequest
+    AcceptNewUserInvitationRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          minLength: 16
+          format: password
+          title: Token
+          writeOnly: true
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Display Name
+        password:
+          type: string
+          maxLength: 1024
+          minLength: 12
+          format: password
+          title: Password
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      - display_name
+      - password
+      title: AcceptNewUserInvitationRequest
+    AcceptedInvitationResponse:
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        membership_id:
+          type: string
+          format: uuid
+          title: Membership Id
+        role:
+          type: string
+          enum:
+          - owner
+          - developer
+          - billing_viewer
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - organization_id
+      - membership_id
+      - role
+      title: AcceptedInvitationResponse
+    ApiKeyListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ApiKeySummary'
           type: array
-          minItems: 1
-          uniqueItems: true
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ApiKeyListResponse
+    ApiKeyRevokedResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        revoked_at:
+          type: string
+          format: date-time
+          title: Revoked At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - revoked_at
+      title: ApiKeyRevokedResponse
+    ApiKeySummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        key_prefix:
+          type: string
+          title: Key Prefix
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        revoked_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Revoked At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - key_prefix
+      - created_at
+      - revoked_at
+      title: ApiKeySummary
+    AuditEventListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/AuditEventResponse'
+          type: array
+          title: Data
+        limit:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+          title: Limit
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - limit
+      title: AuditEventListResponse
+    AuditEventResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        actor_type:
+          type: string
+          enum:
+          - user
+          - service_account
+          - api_key
+          - system
+          title: Actor Type
+        actor_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor Id
+        action:
+          type: string
+          title: Action
+        resource_type:
+          type: string
+          title: Resource Type
+        resource_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resource Id
+        request_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Request Id
+        event_data:
+          additionalProperties: true
+          type: object
+          title: Event Data
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - actor_type
+      - actor_id
+      - action
+      - resource_type
+      - resource_id
+      - request_id
+      - event_data
+      - created_at
+      title: AuditEventResponse
+    BrowserSessionResponse:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        email:
+          type: string
+          title: Email
+        display_name:
+          type: string
+          title: Display Name
+        active_organization:
+          $ref: '#/components/schemas/OrganizationSummary'
+        csrf_token:
+          type: string
+          title: Csrf Token
+        expires_at:
+          type: string
+          title: Expires At
+        platform_role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Platform Role
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - email
+      - display_name
+      - active_organization
+      - csrf_token
+      - expires_at
+      title: BrowserSessionResponse
+    BudgetResponse:
+      properties:
+        period:
+          type: string
+          title: Period
+        limit_usd:
+          type: string
+          title: Limit Usd
+        alert_threshold_percent:
+          type: integer
+          title: Alert Threshold Percent
+      additionalProperties: false
+      type: object
+      required:
+      - period
+      - limit_usd
+      - alert_threshold_percent
+      title: BudgetResponse
+    ChangeRoutingPolicyRequest:
+      properties:
+        version:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Version
+        action:
+          type: string
+          enum:
+          - activate
+          - rollback
+          title: Action
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+        confirmation:
+          type: string
+          const: CHANGE_ROUTING_POLICY
+          title: Confirmation
+      additionalProperties: false
+      type: object
+      required:
+      - version
+      - action
+      - reason
+      - confirmation
+      title: ChangeRoutingPolicyRequest
+    ChangeRoutingRolloutRequest:
+      properties:
+        mode:
+          type: string
+          enum:
+          - baseline
+          - shadow
+          - live
+          title: Mode
+        canary_percent:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Canary Percent
+        customer_allowlist:
           items:
             type: string
-        max_cost_usd:
-          type: number
-          format: double
-          minimum: 0
-        disable_cache:
-          type: boolean
-          default: false
-    ChatCompletionRequest:
-      type: object
-      additionalProperties: false
-      required: [messages]
-      properties:
-        model:
-          type: string
-          minLength: 1
-          default: auto
-        messages:
+            format: uuid
           type: array
-          minItems: 1
-          items:
-            $ref: "#/components/schemas/ChatMessage"
-        temperature:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 2
-          default: 0.7
-        max_tokens:
-          type: integer
-          minimum: 1
-          maximum: 32768
-          default: 512
-        stream:
-          type: boolean
-          enum: [false]
-          default: false
-        routing:
-          $ref: "#/components/schemas/RoutingOptions"
-    ResponseMessage:
-      type: object
-      additionalProperties: false
-      required: [role, content]
-      properties:
-        role:
+          maxItems: 1000
+          title: Customer Allowlist
+        required_policy_version:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Required Policy Version
+        required_score_version:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Required Score Version
+        reason:
           type: string
-          const: assistant
-        content:
+          maxLength: 500
+          minLength: 3
+          title: Reason
+        confirmation:
           type: string
-    Choice:
-      type: object
+          const: CHANGE_ROUTING_ROLLOUT
+          title: Confirmation
       additionalProperties: false
-      required: [index, message, finish_reason]
-      properties:
-        index:
-          type: integer
-          minimum: 0
-        message:
-          $ref: "#/components/schemas/ResponseMessage"
-        finish_reason:
-          type: string
-          enum: [stop, length, content_filter]
-    TokenUsage:
       type: object
-      additionalProperties: false
-      required: [prompt_tokens, completion_tokens, total_tokens]
-      properties:
-        prompt_tokens:
-          type: integer
-          minimum: 0
-        completion_tokens:
-          type: integer
-          minimum: 0
-        total_tokens:
-          type: integer
-          minimum: 0
-    RoutingAttempt:
-      type: object
-      additionalProperties: false
-      required: [provider, model, outcome]
+      required:
+      - mode
+      - canary_percent
+      - reason
+      - confirmation
+      title: ChangeRoutingRolloutRequest
+    ChangeScoreActivationRequest:
       properties:
         provider:
           type: string
+          maxLength: 64
+          minLength: 1
+          title: Provider
         model:
           type: string
+          maxLength: 128
+          minLength: 1
+          title: Model
+        score_version:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Score Version
+        action:
+          type: string
+          enum:
+          - activate
+          - rollback
+          title: Action
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+        valid_days:
+          type: integer
+          maximum: 365.0
+          minimum: 1.0
+          title: Valid Days
+          default: 30
+        minimum_samples:
+          type: integer
+          minimum: 1.0
+          title: Minimum Samples
+          default: 5
+        confirmation:
+          type: string
+          const: CHANGE_SCORE_SET
+          title: Confirmation
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - score_version
+      - action
+      - reason
+      - confirmation
+      title: ChangeScoreActivationRequest
+    ChatCompletionRequest:
+      properties:
+        model:
+          type: string
+          minLength: 1
+          title: Model
+          default: auto
+        messages:
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+          type: array
+          minItems: 1
+          title: Messages
+        temperature:
+          type: number
+          maximum: 2.0
+          minimum: 0.0
+          title: Temperature
+          default: 0.7
+        max_tokens:
+          type: integer
+          maximum: 32768.0
+          minimum: 1.0
+          title: Max Tokens
+          default: 512
+        stream:
+          type: boolean
+          title: Stream
+          default: false
+        response_format:
+          anyOf:
+          - $ref: '#/components/schemas/TextResponseFormat'
+          - $ref: '#/components/schemas/JsonObjectResponseFormat'
+          - $ref: '#/components/schemas/JsonSchemaResponseFormat'
+          title: Response Format
+        tools:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/FunctionTool'
+            type: array
+            maxItems: 128
+            minItems: 1
+          - type: 'null'
+          title: Tools
+        tool_choice:
+          anyOf:
+          - type: string
+            enum:
+            - none
+            - auto
+            - required
+          - $ref: '#/components/schemas/NamedToolChoice'
+          title: Tool Choice
+          default: auto
+        routing:
+          $ref: '#/components/schemas/RoutingOptions'
+      additionalProperties: false
+      type: object
+      required:
+      - messages
+      title: ChatCompletionRequest
+    ChatCompletionResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        object:
+          type: string
+          const: chat.completion
+          title: Object
+          default: chat.completion
+        created:
+          type: integer
+          title: Created
+        model:
+          type: string
+          title: Model
+        choices:
+          items:
+            $ref: '#/components/schemas/Choice'
+          type: array
+          minItems: 1
+          title: Choices
+        usage:
+          $ref: '#/components/schemas/TokenUsage'
+        gateway:
+          $ref: '#/components/schemas/GatewayMetadata'
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - created
+      - model
+      - choices
+      - usage
+      - gateway
+      title: ChatCompletionResponse
+    ChatMessage:
+      properties:
+        role:
+          type: string
+          enum:
+          - system
+          - user
+          - assistant
+          - tool
+          title: Role
+        content:
+          type: string
+          minLength: 1
+          title: Content
+      additionalProperties: false
+      type: object
+      required:
+      - role
+      - content
+      title: ChatMessage
+    Choice:
+      properties:
+        index:
+          type: integer
+          minimum: 0.0
+          title: Index
+        message:
+          $ref: '#/components/schemas/ResponseMessage'
+        finish_reason:
+          type: string
+          enum:
+          - stop
+          - length
+          - content_filter
+          - tool_calls
+          title: Finish Reason
+      additionalProperties: false
+      type: object
+      required:
+      - index
+      - message
+      - finish_reason
+      title: Choice
+    ClassifierDistributionResponse:
+      properties:
+        task_category:
+          type: string
+          title: Task Category
+        difficulty:
+          type: string
+          title: Difficulty
+        request_count:
+          type: integer
+          minimum: 0.0
+          title: Request Count
+        share:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Share
+      additionalProperties: false
+      type: object
+      required:
+      - task_category
+      - difficulty
+      - request_count
+      - share
+      title: ClassifierDistributionResponse
+    CreateApiKeyRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: CreateApiKeyRequest
+    CreateEvaluationRunRequest:
+      properties:
+        dataset_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Dataset Name
+        dataset_version:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Dataset Version
+        provider:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Provider
+        model:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Model
+        approved_max_cost_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          title: Approved Max Cost Usd
+        confirmation:
+          type: string
+          const: CREATE_EVALUATION
+          title: Confirmation
+      additionalProperties: false
+      type: object
+      required:
+      - dataset_name
+      - dataset_version
+      - provider
+      - model
+      - approved_max_cost_usd
+      - confirmation
+      title: CreateEvaluationRunRequest
+    CreateInvitationRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          minLength: 3
+          title: Email
+        role:
+          type: string
+          enum:
+          - owner
+          - developer
+          - billing_viewer
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - role
+      title: CreateInvitationRequest
+    CreatePricingProposalRequest:
+      properties:
+        provider:
+          type: string
+          enum:
+          - openai
+          - anthropic
+          - local
+          title: Provider
+        model:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Model
+        input_cost_per_million_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          title: Input Cost Per Million Usd
+        output_cost_per_million_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          title: Output Cost Per Million Usd
+        source_url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Source Url
+        rationale:
+          type: string
+          maxLength: 1000
+          minLength: 10
+          title: Rationale
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - input_cost_per_million_usd
+      - output_cost_per_million_usd
+      - source_url
+      - rationale
+      title: CreatePricingProposalRequest
+    CreateProviderCredentialRequest:
+      properties:
+        provider:
+          type: string
+          enum:
+          - openai
+          - anthropic
+          title: Provider
+        label:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Label
+        api_key:
+          type: string
+          maxLength: 512
+          minLength: 8
+          format: password
+          title: Api Key
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - label
+      - api_key
+      title: CreateProviderCredentialRequest
+    CreateServiceAccountRequest:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: CreateServiceAccountRequest
+    CreateWebhookEndpointRequest:
+      properties:
+        url:
+          type: string
+          minLength: 1
+          format: uri
+          title: Url
+        event_types:
+          items:
+            type: string
+            enum:
+            - budget.threshold_reached
+            - budget.limit_reached
+            - provider.health_changed
+            - evaluation.completed
+            - evaluation.failed
+            - rollout.changed
+          type: array
+          maxItems: 6
+          minItems: 1
+          title: Event Types
+      additionalProperties: false
+      type: object
+      required:
+      - url
+      - event_types
+      title: CreateWebhookEndpointRequest
+    CreatedApiKeyResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        key_prefix:
+          type: string
+          title: Key Prefix
+        token:
+          type: string
+          title: Token
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - key_prefix
+      - token
+      - created_at
+      title: CreatedApiKeyResponse
+    CreatedServiceAccountResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        role:
+          type: string
+          title: Role
+        status:
+          type: string
+          title: Status
+        key_prefix:
+          type: string
+          title: Key Prefix
+        token:
+          type: string
+          title: Token
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - role
+      - status
+      - key_prefix
+      - token
+      - created_at
+      title: CreatedServiceAccountResponse
+    CreatedWebhookEndpointResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        url:
+          type: string
+          title: Url
+        event_types:
+          items:
+            type: string
+            enum:
+            - budget.threshold_reached
+            - budget.limit_reached
+            - provider.health_changed
+            - evaluation.completed
+            - evaluation.failed
+            - rollout.changed
+          type: array
+          title: Event Types
+        enabled:
+          type: boolean
+          title: Enabled
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        signing_secret:
+          type: string
+          title: Signing Secret
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - url
+      - event_types
+      - enabled
+      - created_at
+      - updated_at
+      - signing_secret
+      title: CreatedWebhookEndpointResponse
+    CurrentAccountResponse:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        email:
+          type: string
+          title: Email
+        display_name:
+          type: string
+          title: Display Name
+        active_organization_id:
+          type: string
+          format: uuid
+          title: Active Organization Id
+        organizations:
+          items:
+            $ref: '#/components/schemas/OrganizationSummary'
+          type: array
+          title: Organizations
+        platform_role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Platform Role
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - email
+      - display_name
+      - active_organization_id
+      - organizations
+      title: CurrentAccountResponse
+    EmergencyBaselineRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+        confirmation:
+          type: string
+          const: EMERGENCY_BASELINE
+          title: Confirmation
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      - confirmation
+      title: EmergencyBaselineRequest
+    EvaluationDatasetListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/EvaluationDatasetResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: EvaluationDatasetListResponse
+    EvaluationDatasetResponse:
+      properties:
+        name:
+          type: string
+          title: Name
+        version:
+          type: string
+          title: Version
+        description:
+          type: string
+          title: Description
+        case_count:
+          type: integer
+          minimum: 0.0
+          title: Case Count
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - version
+      - description
+      - case_count
+      title: EvaluationDatasetResponse
+    EvaluationExecutionResponse:
+      properties:
+        run_id:
+          type: string
+          format: uuid
+          title: Run Id
+        status:
+          type: string
+          const: completed
+          title: Status
+        completed_cases:
+          type: integer
+          minimum: 0.0
+          title: Completed Cases
+        skipped_cases:
+          type: integer
+          minimum: 0.0
+          title: Skipped Cases
+        failed_cases:
+          type: integer
+          minimum: 0.0
+          title: Failed Cases
+        average_score:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Average Score
+        total_cost_usd:
+          type: string
+          title: Total Cost Usd
+      additionalProperties: false
+      type: object
+      required:
+      - run_id
+      - status
+      - completed_cases
+      - skipped_cases
+      - failed_cases
+      - total_cost_usd
+      title: EvaluationExecutionResponse
+    EvaluationFailureListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/EvaluationFailureResponse'
+          type: array
+          title: Data
+        prompts_exposed:
+          type: boolean
+          title: Prompts Exposed
+          default: false
+        outputs_exposed:
+          type: boolean
+          title: Outputs Exposed
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: EvaluationFailureListResponse
+    EvaluationFailureResponse:
+      properties:
+        result_id:
+          type: string
+          format: uuid
+          title: Result Id
+        case_external_id:
+          type: string
+          title: Case External Id
+        task_category:
+          type: string
+          title: Task Category
+        difficulty:
+          type: string
+          title: Difficulty
         outcome:
           type: string
-          enum: [success, timeout, rate_limited, unavailable, circuit_open, error]
-    GatewayMetadata:
-      type: object
+          enum:
+          - completed
+          - failed
+          - timed_out
+          - refused
+          title: Outcome
+        score:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Score
+        error_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Code
+        prompt_tokens:
+          type: integer
+          minimum: 0.0
+          title: Prompt Tokens
+        completion_tokens:
+          type: integer
+          minimum: 0.0
+          title: Completion Tokens
+        cost_usd:
+          type: string
+          title: Cost Usd
+        latency_ms:
+          type: integer
+          minimum: 0.0
+          title: Latency Ms
       additionalProperties: false
+      type: object
       required:
-        - request_id
-        - provider
-        - cost_usd
-        - cached
-        - routing_strategy
-        - task_complexity
-        - task_category
-        - classification_confidence
-        - classifier_version
-        - classification_reasons
-        - routing_policy_version
-        - score_version
-        - routing_reasons
-        - evaluated_quality
-        - estimated_cost_usd
-        - attempts
+      - result_id
+      - case_external_id
+      - task_category
+      - difficulty
+      - outcome
+      - score
+      - error_code
+      - prompt_tokens
+      - completion_tokens
+      - cost_usd
+      - latency_ms
+      title: EvaluationFailureResponse
+    EvaluationPreflightRequest:
+      properties:
+        dataset_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Dataset Name
+        dataset_version:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Dataset Version
+        provider:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Provider
+        model:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Model
+      additionalProperties: false
+      type: object
+      required:
+      - dataset_name
+      - dataset_version
+      - provider
+      - model
+      title: EvaluationPreflightRequest
+    EvaluationPreflightResponse:
+      properties:
+        dataset_name:
+          type: string
+          title: Dataset Name
+        dataset_version:
+          type: string
+          title: Dataset Version
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        case_count:
+          type: integer
+          minimum: 1.0
+          title: Case Count
+        estimated_input_tokens:
+          type: integer
+          minimum: 1.0
+          title: Estimated Input Tokens
+        maximum_output_tokens:
+          type: integer
+          minimum: 1.0
+          title: Maximum Output Tokens
+        estimated_max_cost_usd:
+          type: string
+          title: Estimated Max Cost Usd
+        paid_provider:
+          type: boolean
+          title: Paid Provider
+      additionalProperties: false
+      type: object
+      required:
+      - dataset_name
+      - dataset_version
+      - provider
+      - model
+      - case_count
+      - estimated_input_tokens
+      - maximum_output_tokens
+      - estimated_max_cost_usd
+      - paid_provider
+      title: EvaluationPreflightResponse
+    EvaluationRunListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/EvaluationRunResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: EvaluationRunListResponse
+    EvaluationRunResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        dataset_name:
+          type: string
+          title: Dataset Name
+        dataset_version:
+          type: string
+          title: Dataset Version
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        status:
+          type: string
+          enum:
+          - pending
+          - running
+          - completed
+          - failed
+          title: Status
+        runner_version:
+          type: string
+          title: Runner Version
+        case_count:
+          type: integer
+          minimum: 0.0
+          title: Case Count
+        failed_case_count:
+          type: integer
+          minimum: 0.0
+          title: Failed Case Count
+        average_score:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Average Score
+        total_cost_usd:
+          type: string
+          title: Total Cost Usd
+        started_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Started At
+        completed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Completed At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - dataset_name
+      - dataset_version
+      - provider
+      - model
+      - status
+      - runner_version
+      - case_count
+      - failed_case_count
+      - total_cost_usd
+      - started_at
+      - completed_at
+      title: EvaluationRunResponse
+    ExecuteEvaluationRunRequest:
+      properties:
+        confirmation:
+          type: string
+          const: RUN_EVALUATION
+          title: Confirmation
+      additionalProperties: false
+      type: object
+      required:
+      - confirmation
+      title: ExecuteEvaluationRunRequest
+    FinancialSummaryResponse:
+      properties:
+        period:
+          type: string
+          title: Period
+        provider_cost_usd:
+          type: string
+          title: Provider Cost Usd
+        allowance_debit_usd:
+          type: string
+          title: Allowance Debit Usd
+        customer_charge_usd:
+          type: string
+          title: Customer Charge Usd
+        credits_usd:
+          type: string
+          title: Credits Usd
+        refunds_usd:
+          type: string
+          title: Refunds Usd
+        reconciliation_adjustment_usd:
+          type: string
+          title: Reconciliation Adjustment Usd
+      additionalProperties: false
+      type: object
+      required:
+      - period
+      - provider_cost_usd
+      - allowance_debit_usd
+      - customer_charge_usd
+      - credits_usd
+      - refunds_usd
+      - reconciliation_adjustment_usd
+      title: FinancialSummaryResponse
+    FunctionCall:
+      properties:
+        name:
+          type: string
+          title: Name
+        arguments:
+          type: string
+          title: Arguments
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - arguments
+      title: FunctionCall
+    FunctionDefinition:
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]+$
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Description
+        parameters:
+          additionalProperties: true
+          type: object
+          title: Parameters
+        strict:
+          type: boolean
+          title: Strict
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: FunctionDefinition
+    FunctionTool:
+      properties:
+        type:
+          type: string
+          const: function
+          title: Type
+          default: function
+        function:
+          $ref: '#/components/schemas/FunctionDefinition'
+      additionalProperties: false
+      type: object
+      required:
+      - function
+      title: FunctionTool
+    GatewayMetadata:
       properties:
         request_id:
           type: string
           format: uuid
+          title: Request Id
         provider:
           type: string
+          title: Provider
+        credential_source:
+          type: string
+          enum:
+          - platform
+          - customer
+          title: Credential Source
+          default: platform
         cost_usd:
           type: number
-          format: double
-          minimum: 0
+          minimum: 0.0
+          title: Cost Usd
         cached:
           type: boolean
+          title: Cached
         routing_strategy:
           type: string
-          enum: [explicit, balanced, cost, latency, quality]
+          enum:
+          - explicit
+          - balanced
+          - cost
+          - latency
+          - quality
+          title: Routing Strategy
         task_complexity:
           type: string
-          enum: [simple, medium, complex]
+          enum:
+          - simple
+          - medium
+          - complex
+          title: Task Complexity
         task_category:
           type: string
-          enum: [coding, reasoning, summarization, extraction, general_chat]
+          enum:
+          - coding
+          - reasoning
+          - summarization
+          - extraction
+          - general_chat
+          title: Task Category
+          default: general_chat
         classification_confidence:
           type: number
-          format: double
-          minimum: 0
-          maximum: 1
+          maximum: 1.0
+          minimum: 0.0
+          title: Classification Confidence
+          default: 0
         classifier_version:
           type: string
+          title: Classifier Version
+          default: legacy-complexity-v1
         classification_reasons:
-          type: array
           items:
             type: string
+          type: array
+          title: Classification Reasons
         routing_policy_version:
           type: string
+          title: Routing Policy Version
+          default: baseline-v1
         score_version:
           type: string
+          title: Score Version
+          default: static-model-profiles-v1
         routing_reasons:
-          type: array
           items:
             type: string
+          type: array
+          title: Routing Reasons
         evaluated_quality:
-          type: [number, "null"]
-          minimum: 0
-          maximum: 1
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Evaluated Quality
         estimated_cost_usd:
           type: number
-          format: double
-          minimum: 0
+          minimum: 0.0
+          title: Estimated Cost Usd
         attempts:
-          type: array
           items:
-            $ref: "#/components/schemas/RoutingAttempt"
-    ChatCompletionResponse:
-      type: object
+            $ref: '#/components/schemas/RoutingAttempt'
+          type: array
+          title: Attempts
       additionalProperties: false
-      required: [id, object, created, model, choices, usage, gateway]
+      type: object
+      required:
+      - request_id
+      - provider
+      - cost_usd
+      - cached
+      - routing_strategy
+      - task_complexity
+      - estimated_cost_usd
+      - attempts
+      title: GatewayMetadata
+    GovernancePolicyRequest:
+      properties:
+        allowed_providers:
+          items:
+            type: string
+            enum:
+            - openai
+            - anthropic
+            - local
+            - mock
+          type: array
+          title: Allowed Providers
+        allowed_models:
+          items:
+            type: string
+          type: array
+          title: Allowed Models
+        allowed_regions:
+          items:
+            type: string
+          type: array
+          title: Allowed Regions
+        minimum_quality:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Minimum Quality
+          default: 0
+        metadata_retention_days:
+          type: integer
+          maximum: 3650.0
+          minimum: 1.0
+          title: Metadata Retention Days
+          default: 90
+        prompt_retention_enabled:
+          type: boolean
+          const: false
+          title: Prompt Retention Enabled
+          default: false
+        credential_mode:
+          type: string
+          enum:
+          - platform_only
+          - customer_preferred
+          - customer_only
+          title: Credential Mode
+          default: platform_only
+      additionalProperties: false
+      type: object
+      title: GovernancePolicyRequest
+    GovernancePolicyResponse:
+      properties:
+        allowed_providers:
+          items:
+            type: string
+            enum:
+            - openai
+            - anthropic
+            - local
+            - mock
+          type: array
+          title: Allowed Providers
+        allowed_models:
+          items:
+            type: string
+          type: array
+          title: Allowed Models
+        allowed_regions:
+          items:
+            type: string
+          type: array
+          title: Allowed Regions
+        minimum_quality:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Minimum Quality
+          default: 0
+        metadata_retention_days:
+          type: integer
+          maximum: 3650.0
+          minimum: 1.0
+          title: Metadata Retention Days
+          default: 90
+        prompt_retention_enabled:
+          type: boolean
+          const: false
+          title: Prompt Retention Enabled
+          default: false
+        credential_mode:
+          type: string
+          enum:
+          - platform_only
+          - customer_preferred
+          - customer_only
+          title: Credential Mode
+          default: platform_only
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - organization_id
+      title: GovernancePolicyResponse
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    InvitationResponse:
       properties:
         id:
           type: string
-        object:
+          format: uuid
+          title: Id
+        email:
           type: string
-          const: chat.completion
-        created:
-          type: integer
-          description: Unix timestamp in seconds.
-        model:
+          title: Email
+        role:
           type: string
-        choices:
-          type: array
-          minItems: 1
-          items:
-            $ref: "#/components/schemas/Choice"
-        usage:
-          $ref: "#/components/schemas/TokenUsage"
-        gateway:
-          $ref: "#/components/schemas/GatewayMetadata"
-    UsageSummary:
-      type: object
+          enum:
+          - owner
+          - developer
+          - billing_viewer
+          title: Role
+        expires_at:
+          type: string
+          title: Expires At
+        invitation_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Invitation Token
       additionalProperties: false
+      type: object
       required:
-        - period
-        - request_count
-        - prompt_tokens
-        - completion_tokens
-        - total_tokens
-        - cost_usd
-        - budget_usd
-        - remaining_budget_usd
+      - id
+      - email
+      - role
+      - expires_at
+      title: InvitationResponse
+    JsonObjectResponseFormat:
       properties:
-        period:
+        type:
           type: string
-          example: 2026-10
-        request_count:
-          type: integer
-          minimum: 0
-        prompt_tokens:
-          type: integer
-          minimum: 0
-        completion_tokens:
-          type: integer
-          minimum: 0
-        total_tokens:
-          type: integer
-          minimum: 0
-        cost_usd:
-          type: number
-          minimum: 0
-        budget_usd:
-          type: [number, "null"]
-          minimum: 0
-        remaining_budget_usd:
-          type: [number, "null"]
-          minimum: 0
-    HealthResponse:
-      type: object
+          const: json_object
+          title: Type
       additionalProperties: false
-      required: [status]
+      type: object
+      required:
+      - type
+      title: JsonObjectResponseFormat
+    JsonSchemaDefinition:
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]+$
+          title: Name
+        description:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Description
+        schema:
+          additionalProperties: true
+          type: object
+          title: Schema
+        strict:
+          type: boolean
+          title: Strict
+          default: true
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - schema
+      title: JsonSchemaDefinition
+    JsonSchemaResponseFormat:
+      properties:
+        type:
+          type: string
+          const: json_schema
+          title: Type
+        json_schema:
+          $ref: '#/components/schemas/JsonSchemaDefinition'
+      additionalProperties: false
+      type: object
+      required:
+      - type
+      - json_schema
+      title: JsonSchemaResponseFormat
+    LivenessResponse:
       properties:
         status:
           type: string
           const: ok
-    ReadinessResponse:
-      type: object
+          title: Status
+          default: ok
       additionalProperties: false
-      required: [status, checks]
+      type: object
+      title: LivenessResponse
+    LoginRequest:
       properties:
-        status:
+        email:
           type: string
-          enum: [ready, unavailable]
-        checks:
-          type: object
-          additionalProperties:
-            type: string
-            enum: [ok, unavailable]
-    ErrorDetail:
-      type: object
+          maxLength: 320
+          minLength: 3
+          title: Email
+        password:
+          type: string
+          maxLength: 1024
+          minLength: 12
+          format: password
+          title: Password
+          writeOnly: true
       additionalProperties: false
-      required: [message, type, code, request_id]
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+    MessageResponse:
       properties:
         message:
           type: string
+          title: Message
+      additionalProperties: false
+      type: object
+      required:
+      - message
+      title: MessageResponse
+    ModelCatalogEntry:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        availability:
+          type: string
+          enum:
+          - available
+          - disabled
+          title: Availability
+        input_cost_per_million_usd:
+          type: number
+          minimum: 0.0
+          title: Input Cost Per Million Usd
+        output_cost_per_million_usd:
+          type: number
+          minimum: 0.0
+          title: Output Cost Per Million Usd
+        context_window_tokens:
+          anyOf:
+          - type: integer
+            minimum: 1.0
+          - type: 'null'
+          title: Context Window Tokens
+        capabilities:
+          items:
+            type: string
+          type: array
+          title: Capabilities
+        estimated_latency_ms:
+          type: integer
+          minimum: 1.0
+          title: Estimated Latency Ms
+        quality_score:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Quality Score
+        max_complexity:
+          type: string
+          enum:
+          - simple
+          - medium
+          - complex
+          title: Max Complexity
+        auto_selectable:
+          type: boolean
+          title: Auto Selectable
+        configuration_source:
+          type: string
+          const: environment
+          title: Configuration Source
+          default: environment
+        pricing_source:
+          type: string
+          const: configured_estimate
+          title: Pricing Source
+          default: configured_estimate
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - availability
+      - input_cost_per_million_usd
+      - output_cost_per_million_usd
+      - capabilities
+      - estimated_latency_ms
+      - quality_score
+      - max_complexity
+      - auto_selectable
+      title: ModelCatalogEntry
+    ModelCatalogResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ModelCatalogEntry'
+          type: array
+          title: Data
+        credentials_exposed:
+          type: boolean
+          title: Credentials Exposed
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ModelCatalogResponse
+    NamedFunctionToolChoice:
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]+$
+          title: Name
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      title: NamedFunctionToolChoice
+    NamedToolChoice:
+      properties:
         type:
           type: string
-        param:
-          type: [string, "null"]
-        code:
+          const: function
+          title: Type
+          default: function
+        function:
+          $ref: '#/components/schemas/NamedFunctionToolChoice'
+      additionalProperties: false
+      type: object
+      required:
+      - function
+      title: NamedToolChoice
+    OrganizationMemberResponse:
+      properties:
+        membership_id:
           type: string
+          format: uuid
+          title: Membership Id
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        email:
+          type: string
+          title: Email
+        display_name:
+          type: string
+          title: Display Name
+        role:
+          type: string
+          enum:
+          - owner
+          - developer
+          - billing_viewer
+          title: Role
+        status:
+          type: string
+          enum:
+          - active
+          - suspended
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - membership_id
+      - user_id
+      - email
+      - display_name
+      - role
+      - status
+      title: OrganizationMemberResponse
+    OrganizationMembersResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/OrganizationMemberResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: OrganizationMembersResponse
+    OrganizationSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        slug:
+          type: string
+          title: Slug
+        name:
+          type: string
+          title: Name
+        role:
+          type: string
+          title: Role
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - slug
+      - name
+      - role
+      title: OrganizationSummary
+    PasswordResetConfirmRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          minLength: 16
+          format: password
+          title: Token
+          writeOnly: true
+        new_password:
+          type: string
+          maxLength: 1024
+          minLength: 12
+          format: password
+          title: New Password
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      - new_password
+      title: PasswordResetConfirmRequest
+    PasswordResetRequestBody:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          minLength: 3
+          title: Email
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      title: PasswordResetRequestBody
+    PasswordResetRequestResponse:
+      properties:
+        message:
+          type: string
+          title: Message
+        reset_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reset Token
+      additionalProperties: false
+      type: object
+      required:
+      - message
+      title: PasswordResetRequestResponse
+    PlaygroundPreviewResponse:
+      properties:
+        selected_provider:
+          type: string
+          title: Selected Provider
+        selected_model:
+          type: string
+          title: Selected Model
+        routing_strategy:
+          type: string
+          title: Routing Strategy
+        estimated_cost_usd:
+          type: number
+          minimum: 0.0
+          title: Estimated Cost Usd
+        task_category:
+          type: string
+          title: Task Category
+        difficulty:
+          type: string
+          title: Difficulty
+        classification_confidence:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Classification Confidence
+        policy_version:
+          type: string
+          title: Policy Version
+        score_version:
+          type: string
+          title: Score Version
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+        eligible_candidate_count:
+          type: integer
+          minimum: 1.0
+          title: Eligible Candidate Count
+      additionalProperties: false
+      type: object
+      required:
+      - selected_provider
+      - selected_model
+      - routing_strategy
+      - estimated_cost_usd
+      - task_category
+      - difficulty
+      - classification_confidence
+      - policy_version
+      - score_version
+      - reason_codes
+      - eligible_candidate_count
+      title: PlaygroundPreviewResponse
+    PortalUsageSummaryResponse:
+      properties:
+        period:
+          type: string
+          title: Period
+        request_count:
+          type: integer
+          minimum: 0.0
+          title: Request Count
+        prompt_tokens:
+          type: integer
+          minimum: 0.0
+          title: Prompt Tokens
+        completion_tokens:
+          type: integer
+          minimum: 0.0
+          title: Completion Tokens
+        total_tokens:
+          type: integer
+          minimum: 0.0
+          title: Total Tokens
+        cost_usd:
+          type: number
+          minimum: 0.0
+          title: Cost Usd
+        budget_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Budget Usd
+        remaining_budget_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Remaining Budget Usd
+        budget_alert_threshold_percent:
+          anyOf:
+          - type: integer
+            maximum: 100.0
+            minimum: 1.0
+          - type: 'null'
+          title: Budget Alert Threshold Percent
+        budget_utilization_percent:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Budget Utilization Percent
+        budget_alert_state:
+          type: string
+          title: Budget Alert State
+      additionalProperties: false
+      type: object
+      required:
+      - period
+      - request_count
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      - cost_usd
+      - budget_alert_state
+      title: PortalUsageSummaryResponse
+    PricingProposalListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/PricingProposalResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: PricingProposalListResponse
+    PricingProposalResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        input_cost_per_million_usd:
+          type: string
+          title: Input Cost Per Million Usd
+        output_cost_per_million_usd:
+          type: string
+          title: Output Cost Per Million Usd
+        source_url:
+          type: string
+          title: Source Url
+        rationale:
+          type: string
+          title: Rationale
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - rejected
+          title: Status
+        proposed_by_user_id:
+          type: string
+          format: uuid
+          title: Proposed By User Id
+        reviewed_by_user_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Reviewed By User Id
+        review_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review Note
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        reviewed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Reviewed At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - provider
+      - model
+      - input_cost_per_million_usd
+      - output_cost_per_million_usd
+      - source_url
+      - rationale
+      - status
+      - proposed_by_user_id
+      - reviewed_by_user_id
+      - review_note
+      - created_at
+      - reviewed_at
+      title: PricingProposalResponse
+    ProviderConnectionTestResponse:
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+          title: Credential Id
+        status:
+          type: string
+          enum:
+          - passed
+          - failed
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - credential_id
+      - status
+      title: ProviderConnectionTestResponse
+    ProviderCredentialListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProviderCredentialResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ProviderCredentialListResponse
+    ProviderCredentialResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        provider:
+          type: string
+          enum:
+          - openai
+          - anthropic
+          title: Provider
+        label:
+          type: string
+          title: Label
+        status:
+          type: string
+          enum:
+          - active
+          - disabled
+          title: Status
+        last_test_status:
+          anyOf:
+          - type: string
+            enum:
+            - passed
+            - failed
+          - type: 'null'
+          title: Last Test Status
+        last_tested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Tested At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - last_test_status
+      - last_tested_at
+      - created_at
+      - updated_at
+      title: ProviderCredentialResponse
+    PublishEvaluationScoresRequest:
+      properties:
+        score_version:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Score Version
+      additionalProperties: false
+      type: object
+      required:
+      - score_version
+      title: PublishEvaluationScoresRequest
+    PublishEvaluationScoresResponse:
+      properties:
+        score_version:
+          type: string
+          title: Score Version
+        score_count:
+          type: integer
+          minimum: 1.0
+          title: Score Count
+        sample_count:
+          type: integer
+          minimum: 1.0
+          title: Sample Count
+      additionalProperties: false
+      type: object
+      required:
+      - score_version
+      - score_count
+      - sample_count
+      title: PublishEvaluationScoresResponse
+    ReadinessResponse:
+      properties:
+        status:
+          type: string
+          enum:
+          - ready
+          - unavailable
+          title: Status
+        checks:
+          additionalProperties:
+            type: string
+            enum:
+            - ok
+            - unavailable
+          type: object
+          title: Checks
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      - checks
+      title: ReadinessResponse
+    RegisterAccountRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          minLength: 3
+          title: Email
+        display_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Display Name
+        password:
+          type: string
+          maxLength: 1024
+          minLength: 12
+          format: password
+          title: Password
+          writeOnly: true
+        organization_name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Organization Name
+        organization_slug:
+          type: string
+          maxLength: 63
+          minLength: 3
+          title: Organization Slug
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      - display_name
+      - password
+      - organization_name
+      - organization_slug
+      title: RegisterAccountRequest
+    RegisterAccountResponse:
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        verification_required:
+          type: boolean
+          title: Verification Required
+          default: true
+        verification_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Verification Token
+      additionalProperties: false
+      type: object
+      required:
+      - user_id
+      - organization_id
+      title: RegisterAccountResponse
+    ResendVerificationRequest:
+      properties:
+        email:
+          type: string
+          maxLength: 320
+          minLength: 3
+          title: Email
+      additionalProperties: false
+      type: object
+      required:
+      - email
+      title: ResendVerificationRequest
+    ResendVerificationResponse:
+      properties:
+        message:
+          type: string
+          title: Message
+        verification_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Verification Token
+      additionalProperties: false
+      type: object
+      required:
+      - message
+      title: ResendVerificationResponse
+    ResponseMessage:
+      properties:
+        role:
+          type: string
+          const: assistant
+          title: Role
+          default: assistant
+        content:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content
+        tool_calls:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/ToolCall'
+            type: array
+          - type: 'null'
+          title: Tool Calls
+      additionalProperties: false
+      type: object
+      title: ResponseMessage
+    ReviewPricingProposalRequest:
+      properties:
+        decision:
+          type: string
+          enum:
+          - approved
+          - rejected
+          title: Decision
+        review_note:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          title: Review Note
+      additionalProperties: false
+      type: object
+      required:
+      - decision
+      - review_note
+      title: ReviewPricingProposalRequest
+    RotateProviderCredentialRequest:
+      properties:
+        api_key:
+          type: string
+          maxLength: 512
+          minLength: 8
+          format: password
+          title: Api Key
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - api_key
+      title: RotateProviderCredentialRequest
+    RotatedApiKeyResponse:
+      properties:
+        revoked_api_key_id:
+          type: string
+          format: uuid
+          title: Revoked Api Key Id
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        key_prefix:
+          type: string
+          title: Key Prefix
+        token:
+          type: string
+          title: Token
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - revoked_api_key_id
+      - id
+      - name
+      - key_prefix
+      - token
+      - created_at
+      title: RotatedApiKeyResponse
+    RotatedWebhookSecretResponse:
+      properties:
+        endpoint_id:
+          type: string
+          format: uuid
+          title: Endpoint Id
+        signing_secret:
+          type: string
+          title: Signing Secret
+      additionalProperties: false
+      type: object
+      required:
+      - endpoint_id
+      - signing_secret
+      title: RotatedWebhookSecretResponse
+    RoutingAttempt:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        outcome:
+          type: string
+          enum:
+          - success
+          - timeout
+          - rate_limited
+          - unavailable
+          - circuit_open
+          - error
+          title: Outcome
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - outcome
+      title: RoutingAttempt
+    RoutingConcentrationResponse:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        request_count:
+          type: integer
+          minimum: 0.0
+          title: Request Count
+        share:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Share
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - request_count
+      - share
+      title: RoutingConcentrationResponse
+    RoutingDecisionListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/RoutingDecisionResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: RoutingDecisionListResponse
+    RoutingDecisionResponse:
+      properties:
         request_id:
           type: string
           format: uuid
-    ErrorResponse:
-      type: object
+          title: Request Id
+        task_category:
+          type: string
+          enum:
+          - coding
+          - reasoning
+          - summarization
+          - extraction
+          - general_chat
+          title: Task Category
+        difficulty:
+          type: string
+          enum:
+          - simple
+          - medium
+          - complex
+          title: Difficulty
+        classification_confidence:
+          type: string
+          title: Classification Confidence
+        classifier_version:
+          type: string
+          title: Classifier Version
+        policy_version:
+          type: string
+          title: Policy Version
+        score_version:
+          type: string
+          title: Score Version
+        selected_provider:
+          type: string
+          title: Selected Provider
+        selected_model:
+          type: string
+          title: Selected Model
+        reason_codes:
+          items:
+            type: string
+          type: array
+          title: Reason Codes
+        candidate_count:
+          type: integer
+          minimum: 1.0
+          title: Candidate Count
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
       additionalProperties: false
-      required: [error]
+      type: object
+      required:
+      - request_id
+      - task_category
+      - difficulty
+      - classification_confidence
+      - classifier_version
+      - policy_version
+      - score_version
+      - selected_provider
+      - selected_model
+      - reason_codes
+      - candidate_count
+      - created_at
+      title: RoutingDecisionResponse
+    RoutingOperationalSummaryResponse:
       properties:
-        error:
-          $ref: "#/components/schemas/ErrorDetail"
-  responses:
-    BadRequest:
-      description: Request violates a gateway rule.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    Unauthorized:
-      description: API key is missing, invalid, or revoked.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    BudgetExceeded:
-      description: Customer budget would be exceeded.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    Forbidden:
-      description: Model or provider is not permitted.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    NotFound:
-      description: Requested model was not found.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    RequestTooLarge:
-      description: Request body exceeds the configured size limit.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
+        window_hours:
+          type: integer
+          minimum: 1.0
+          title: Window Hours
+        request_count:
+          type: integer
+          minimum: 0.0
+          title: Request Count
+        concentration:
+          items:
+            $ref: '#/components/schemas/RoutingConcentrationResponse'
+          type: array
+          title: Concentration
+        classifier_distribution:
+          items:
+            $ref: '#/components/schemas/ClassifierDistributionResponse'
+          type: array
+          title: Classifier Distribution
+        current_cost_usd:
+          type: string
+          title: Current Cost Usd
+        previous_cost_usd:
+          type: string
+          title: Previous Cost Usd
+        cost_drift_percent:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Cost Drift Percent
+        active_policy_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Policy Version
+        active_score_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Score Version
+        evidence_valid_until:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Evidence Valid Until
+        evidence_expired_count:
+          type: integer
+          minimum: 0.0
+          title: Evidence Expired Count
+        alert_state:
+          type: string
+          enum:
+          - healthy
+          - warning
+          - critical
+          title: Alert State
+        alert_reasons:
+          items:
+            type: string
+          type: array
+          title: Alert Reasons
+        grafana_url:
+          type: string
+          title: Grafana Url
+      additionalProperties: false
+      type: object
+      required:
+      - window_hours
+      - request_count
+      - concentration
+      - classifier_distribution
+      - current_cost_usd
+      - previous_cost_usd
+      - cost_drift_percent
+      - active_policy_version
+      - active_score_version
+      - evidence_valid_until
+      - evidence_expired_count
+      - alert_state
+      - alert_reasons
+      - grafana_url
+      title: RoutingOperationalSummaryResponse
+    RoutingOptions:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - balanced
+          - cost
+          - latency
+          - quality
+          title: Strategy
+          default: balanced
+        allowed_providers:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Allowed Providers
+        allowed_models:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Allowed Models
+        allowed_regions:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Allowed Regions
+        minimum_quality:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Minimum Quality
+        max_cost_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Max Cost Usd
+        disable_cache:
+          type: boolean
+          title: Disable Cache
+          default: false
+      additionalProperties: false
+      type: object
+      title: RoutingOptions
+    RoutingPolicyActivationResponse:
+      properties:
+        policy_version:
+          type: string
+          title: Policy Version
+        previous_policy_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Previous Policy Version
+        action:
+          type: string
+          enum:
+          - activate
+          - rollback
+          title: Action
+        activated_at:
+          type: string
+          format: date-time
+          title: Activated At
+      additionalProperties: false
+      type: object
+      required:
+      - policy_version
+      - previous_policy_version
+      - action
+      - activated_at
+      title: RoutingPolicyActivationResponse
+    RoutingPolicyListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/RoutingPolicyResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: RoutingPolicyListResponse
+    RoutingPolicyResponse:
+      properties:
+        version:
+          type: string
+          title: Version
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+          - retired
+          title: Status
+        classifier_version:
+          type: string
+          title: Classifier Version
+        score_version:
+          type: string
+          title: Score Version
+        minimum_sample_count:
+          type: integer
+          minimum: 1.0
+          title: Minimum Sample Count
+        cold_start_mode:
+          type: string
+          title: Cold Start Mode
+        activated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Activated At
+      additionalProperties: false
+      type: object
+      required:
+      - version
+      - status
+      - classifier_version
+      - score_version
+      - minimum_sample_count
+      - cold_start_mode
+      - activated_at
+      title: RoutingPolicyResponse
+    RoutingPreferenceResponse:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - balanced
+          - cost
+          - latency
+          - quality
+          title: Strategy
+      additionalProperties: false
+      type: object
+      required:
+      - strategy
+      title: RoutingPreferenceResponse
+    RoutingRolloutResponse:
+      properties:
+        mode:
+          type: string
+          enum:
+          - baseline
+          - shadow
+          - live
+          title: Mode
+        canary_percent:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Canary Percent
+        customer_allowlist:
+          items:
+            type: string
+            format: uuid
+          type: array
+          title: Customer Allowlist
+        required_policy_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Required Policy Version
+        required_score_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Required Score Version
+        source:
+          type: string
+          enum:
+          - environment
+          - database
+          title: Source
+        version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Version
+      additionalProperties: false
+      type: object
+      required:
+      - mode
+      - canary_percent
+      - customer_allowlist
+      - required_policy_version
+      - required_score_version
+      - source
+      - version
+      title: RoutingRolloutResponse
+    ScoreActivationResponse:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        score_version:
+          type: string
+          title: Score Version
+        previous_score_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Previous Score Version
+        action:
+          type: string
+          enum:
+          - activate
+          - rollback
+          title: Action
+        score_count:
+          type: integer
+          minimum: 1.0
+          title: Score Count
+        valid_until:
+          type: string
+          format: date-time
+          title: Valid Until
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - score_version
+      - previous_score_version
+      - action
+      - score_count
+      - valid_until
+      title: ScoreActivationResponse
+    ScoreComparisonResponse:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        candidate_version:
+          type: string
+          title: Candidate Version
+        candidate_status:
+          type: string
+          enum:
+          - draft
+          - active
+          - retired
+          title: Candidate Status
+        active_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Version
+        rows:
+          items:
+            $ref: '#/components/schemas/ScoreComparisonRowResponse'
+          type: array
+          title: Rows
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - candidate_version
+      - candidate_status
+      - active_version
+      - rows
+      title: ScoreComparisonResponse
+    ScoreComparisonRowResponse:
+      properties:
+        task_category:
+          type: string
+          title: Task Category
+        difficulty:
+          type: string
+          title: Difficulty
+        candidate_quality:
+          type: string
+          title: Candidate Quality
+        active_quality:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Active Quality
+        quality_delta:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Quality Delta
+        candidate_samples:
+          type: integer
+          minimum: 1.0
+          title: Candidate Samples
+        candidate_variance:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Candidate Variance
+        capabilities:
+          items:
+            type: string
+          type: array
+          title: Capabilities
+      additionalProperties: false
+      type: object
+      required:
+      - task_category
+      - difficulty
+      - candidate_quality
+      - quality_delta
+      - candidate_samples
+      - capabilities
+      title: ScoreComparisonRowResponse
+    ScoreVersionListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ScoreVersionResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ScoreVersionListResponse
+    ScoreVersionResponse:
+      properties:
+        provider:
+          type: string
+          title: Provider
+        model:
+          type: string
+          title: Model
+        score_version:
+          type: string
+          title: Score Version
+        status:
+          type: string
+          enum:
+          - draft
+          - active
+          - retired
+          title: Status
+        score_count:
+          type: integer
+          minimum: 1.0
+          title: Score Count
+        sample_count:
+          type: integer
+          minimum: 1.0
+          title: Sample Count
+        weighted_quality_score:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Weighted Quality Score
+        task_categories:
+          items:
+            type: string
+          type: array
+          title: Task Categories
+        valid_until:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Valid Until
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - model
+      - score_version
+      - status
+      - score_count
+      - sample_count
+      - weighted_quality_score
+      - task_categories
+      - valid_until
+      title: ScoreVersionResponse
+    ServiceAccountListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ServiceAccountSummary'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ServiceAccountListResponse
+    ServiceAccountRevokedResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        status:
+          type: string
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - status
+      title: ServiceAccountRevokedResponse
+    ServiceAccountSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        role:
+          type: string
+          title: Role
+        status:
+          type: string
+          title: Status
+        key_prefix:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Key Prefix
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        last_used_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Used At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - role
+      - status
+      - key_prefix
+      - created_at
+      - last_used_at
+      title: ServiceAccountSummary
+    TextResponseFormat:
+      properties:
+        type:
+          type: string
+          const: text
+          title: Type
+          default: text
+      additionalProperties: false
+      type: object
+      title: TextResponseFormat
+    TokenUsage:
+      properties:
+        prompt_tokens:
+          type: integer
+          minimum: 0.0
+          title: Prompt Tokens
+        completion_tokens:
+          type: integer
+          minimum: 0.0
+          title: Completion Tokens
+        total_tokens:
+          type: integer
+          minimum: 0.0
+          title: Total Tokens
+      additionalProperties: false
+      type: object
+      required:
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      title: TokenUsage
+    ToolCall:
+      properties:
+        id:
+          type: string
+          title: Id
+        type:
+          type: string
+          const: function
+          title: Type
+          default: function
+        function:
+          $ref: '#/components/schemas/FunctionCall'
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - function
+      title: ToolCall
+    UpdateBudgetRequest:
+      properties:
+        limit_usd:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+          title: Limit Usd
+        alert_threshold_percent:
+          type: integer
+          maximum: 100.0
+          minimum: 1.0
+          title: Alert Threshold Percent
+          default: 80
+      additionalProperties: false
+      type: object
+      required:
+      - limit_usd
+      title: UpdateBudgetRequest
+    UpdateOrganizationMemberRequest:
+      properties:
+        role:
+          type: string
+          enum:
+          - owner
+          - developer
+          - billing_viewer
+          title: Role
+        status:
+          type: string
+          enum:
+          - active
+          - suspended
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - role
+      - status
+      title: UpdateOrganizationMemberRequest
+    UpdateRoutingPreferenceRequest:
+      properties:
+        strategy:
+          type: string
+          enum:
+          - balanced
+          - cost
+          - latency
+          - quality
+          title: Strategy
+      additionalProperties: false
+      type: object
+      required:
+      - strategy
+      title: UpdateRoutingPreferenceRequest
+    UsageSummaryResponse:
+      properties:
+        period:
+          type: string
+          title: Period
+        request_count:
+          type: integer
+          minimum: 0.0
+          title: Request Count
+        prompt_tokens:
+          type: integer
+          minimum: 0.0
+          title: Prompt Tokens
+        completion_tokens:
+          type: integer
+          minimum: 0.0
+          title: Completion Tokens
+        total_tokens:
+          type: integer
+          minimum: 0.0
+          title: Total Tokens
+        cost_usd:
+          type: number
+          minimum: 0.0
+          title: Cost Usd
+        budget_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Budget Usd
+        remaining_budget_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: 'null'
+          title: Remaining Budget Usd
+      additionalProperties: false
+      type: object
+      required:
+      - period
+      - request_count
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      - cost_usd
+      title: UsageSummaryResponse
     ValidationError:
-      description: Request validation failed.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    RateLimited:
-      description: Request rate limit was exceeded.
-      headers:
-        X-RateLimit-Limit:
-          $ref: "#/components/headers/RateLimitLimit"
-        X-RateLimit-Remaining:
-          $ref: "#/components/headers/RateLimitRemaining"
-        X-RateLimit-Reset:
-          $ref: "#/components/headers/RateLimitReset"
-        Retry-After:
-          description: Seconds until a request is likely to be accepted.
-          schema:
-            type: integer
-            minimum: 1
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    ProviderError:
-      description: Provider attempts failed.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    Unavailable:
-      description: No eligible healthy provider is available.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-    ProviderTimeout:
-      description: All eligible provider attempts timed out.
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorResponse"
-
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+    VerifyEmailRequest:
+      properties:
+        token:
+          type: string
+          maxLength: 1024
+          minLength: 16
+          format: password
+          title: Token
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      title: VerifyEmailRequest
+    WebhookDeliveryListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/WebhookDeliveryResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: WebhookDeliveryListResponse
+    WebhookDeliveryResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        event_id:
+          type: string
+          format: uuid
+          title: Event Id
+        event_type:
+          type: string
+          enum:
+          - budget.threshold_reached
+          - budget.limit_reached
+          - provider.health_changed
+          - evaluation.completed
+          - evaluation.failed
+          - rollout.changed
+          title: Event Type
+        status:
+          type: string
+          enum:
+          - pending
+          - delivered
+          - retrying
+          - failed
+          title: Status
+        attempt_count:
+          type: integer
+          minimum: 0.0
+          title: Attempt Count
+        response_status:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Response Status
+        last_error:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Error
+        next_attempt_at:
+          type: string
+          format: date-time
+          title: Next Attempt At
+        delivered_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Delivered At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - event_id
+      - event_type
+      - status
+      - attempt_count
+      - response_status
+      - last_error
+      - next_attempt_at
+      - delivered_at
+      - created_at
+      title: WebhookDeliveryResponse
+    WebhookEndpointListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/WebhookEndpointResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: WebhookEndpointListResponse
+    WebhookEndpointResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        url:
+          type: string
+          title: Url
+        event_types:
+          items:
+            type: string
+            enum:
+            - budget.threshold_reached
+            - budget.limit_reached
+            - provider.health_changed
+            - evaluation.completed
+            - evaluation.failed
+            - rollout.changed
+          type: array
+          title: Event Types
+        enabled:
+          type: boolean
+          title: Enabled
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - url
+      - event_types
+      - enabled
+      - created_at
+      - updated_at
+      title: WebhookEndpointResponse
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer

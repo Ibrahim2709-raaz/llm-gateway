@@ -15,6 +15,7 @@ from app.execution.service import (
     ProviderExecutor,
     Sleeper,
 )
+from app.governance.service import DatabaseGovernanceResolver, OrganizationProviderResolver
 from app.observability.metrics import MetricsRecorder
 from app.providers.base import ChatProvider, ProviderRequestError
 from app.routing.classifier import classify_request
@@ -25,15 +26,22 @@ from app.routing.repository import (
     RoutingEvidenceError,
     RoutingEvidenceSnapshot,
 )
-from app.routing.rollout import IntelligentRoutingRollout
+from app.routing.rollout import (
+    IntelligentRoutingRollout,
+    RoutingControlResolver,
+    RoutingMode,
+    RoutingRuntimeConfiguration,
+)
 from app.routing.service import ProviderRouter, RoutingCandidate, RoutingPlan
 from app.schemas.chat import (
     ChatCompletionRequest,
     ChatCompletionResponse,
     Choice,
+    FunctionCall,
     GatewayMetadata,
     ResponseMessage,
     TokenUsage,
+    ToolCall,
 )
 from app.usage.service import UsageTracker
 
@@ -66,10 +74,12 @@ class ChatCompletionService:
         intelligent_routing_required_score_version: str | None = None,
         evidence_repository: DatabaseRoutingEvidenceRepository | None = None,
         routing_preference_resolver: DatabaseRoutingPreferenceResolver | None = None,
+        governance_resolver: DatabaseGovernanceResolver | None = None,
+        provider_resolver: OrganizationProviderResolver | None = None,
+        routing_control_resolver: RoutingControlResolver | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.providers = providers
-        self.router = ProviderRouter(providers)
         self.intelligent_routing_enabled = intelligent_routing_enabled
         self.intelligent_routing_shadow_enabled = intelligent_routing_shadow_enabled
         self.intelligent_routing_rollout = intelligent_routing_rollout
@@ -79,6 +89,9 @@ class ChatCompletionService:
         self.intelligent_routing_required_score_version = intelligent_routing_required_score_version
         self.evidence_repository = evidence_repository
         self.routing_preference_resolver = routing_preference_resolver
+        self.governance_resolver = governance_resolver
+        self.provider_resolver = provider_resolver
+        self.routing_control_resolver = routing_control_resolver
         if intelligent_routing_enabled and intelligent_routing_shadow_enabled:
             raise ValueError("Live and shadow intelligent routing cannot both be enabled")
         self.executor = ProviderExecutor(
@@ -102,7 +115,10 @@ class ChatCompletionService:
     ) -> ChatCompletionResponse:
         if self.routing_preference_resolver is not None:
             request = await self.routing_preference_resolver.apply(client_id, request)
-        live_routing_selected = self._live_routing_selected(client_id)
+        if self.governance_resolver is not None:
+            request = await self.governance_resolver.apply(client_id, request)
+        routing_control = await self._routing_control()
+        live_routing_selected = self._live_routing_selected(client_id, routing_control)
         if (
             self.response_cache is not None
             and not request.routing.disable_cache
@@ -130,7 +146,17 @@ class ChatCompletionService:
         elif request.routing.disable_cache or live_routing_selected:
             self._record_cache_request("bypass")
 
-        routing_plan = await self._plan(request, client_id)
+        providers = (
+            await self.provider_resolver.resolve(client_id, self.providers)
+            if self.provider_resolver is not None
+            else self.providers
+        )
+        routing_plan = await self._plan(
+            request,
+            client_id,
+            control=routing_control,
+            providers=providers,
+        )
         if self.evidence_repository is not None:
             await self.evidence_repository.record_decision(
                 request_id=request_id,
@@ -215,6 +241,8 @@ class ChatCompletionService:
                 output_tokens=result.completion_tokens,
                 actual_cost_usd=result.cost_usd,
                 latency_ms=latency_ms,
+                credential_source=getattr(provider, "credential_source", "platform"),
+                provider_account_id=getattr(provider, "provider_account_id", None),
             )
         if self.metrics is not None:
             self.metrics.record_provider_usage(
@@ -246,7 +274,20 @@ class ChatCompletionService:
             choices=[
                 Choice(
                     index=0,
-                    message=ResponseMessage(content=result.content),
+                    message=ResponseMessage(
+                        content=result.content,
+                        tool_calls=[
+                            ToolCall(
+                                id=tool_call.id,
+                                function=FunctionCall(
+                                    name=tool_call.name,
+                                    arguments=tool_call.arguments,
+                                ),
+                            )
+                            for tool_call in result.tool_calls
+                        ]
+                        or None,
+                    ),
                     finish_reason=result.finish_reason,
                 )
             ],
@@ -258,6 +299,7 @@ class ChatCompletionService:
             gateway=GatewayMetadata(
                 request_id=request_id,
                 provider=provider.name,
+                credential_source=getattr(provider, "credential_source", "platform"),
                 cost_usd=float(result.cost_usd),
                 cached=False,
                 routing_strategy=routing_strategy,
@@ -291,7 +333,21 @@ class ChatCompletionService:
 
         if self.routing_preference_resolver is not None:
             request = await self.routing_preference_resolver.apply(client_id, request)
-        plan = await self._plan(request, client_id, record_shadow=False)
+        if self.governance_resolver is not None:
+            request = await self.governance_resolver.apply(client_id, request)
+        routing_control = await self._routing_control()
+        providers = (
+            await self.provider_resolver.resolve(client_id, self.providers)
+            if self.provider_resolver is not None
+            else self.providers
+        )
+        plan = await self._plan(
+            request,
+            client_id,
+            record_shadow=False,
+            control=routing_control,
+            providers=providers,
+        )
         return ChatPlanPreview(request=request, plan=plan)
 
     async def _plan(
@@ -300,14 +356,19 @@ class ChatCompletionService:
         client_id: UUID,
         *,
         record_shadow: bool = True,
+        control: RoutingRuntimeConfiguration | None = None,
+        providers: tuple[ChatProvider, ...] | None = None,
     ) -> RoutingPlan:
-        if self.intelligent_routing_shadow_enabled:
-            baseline = self.router.plan(request)
+        effective_providers = self.providers if providers is None else providers
+        router = ProviderRouter(effective_providers)
+        control = control or await self._routing_control()
+        if control.mode == "shadow":
+            baseline = router.plan(request)
             if record_shadow:
-                await self._record_shadow_decision(request, baseline)
+                await self._record_shadow_decision(request, baseline, control)
             return baseline
-        if not self._live_routing_selected(client_id):
-            return self.router.plan(request)
+        if not self._live_routing_selected(client_id, control):
+            return router.plan(request)
         if self.evidence_repository is None:
             raise RuntimeError("Intelligent routing requires an evidence repository")
         try:
@@ -321,12 +382,11 @@ class ChatCompletionService:
             ) from exc
         self._record_evidence_freshness(snapshot)
         if (
-            self.intelligent_routing_required_policy_version is not None
-            and snapshot.policy.version != self.intelligent_routing_required_policy_version
+            control.required_policy_version is not None
+            and snapshot.policy.version != control.required_policy_version
         ) or (
-            self.intelligent_routing_required_score_version is not None
-            and snapshot.policy.score_version
-            != self.intelligent_routing_required_score_version
+            control.required_score_version is not None
+            and snapshot.policy.score_version != control.required_score_version
         ):
             raise GatewayError(
                 "Active routing evidence does not match the versions pinned for this rollout.",
@@ -335,7 +395,7 @@ class ChatCompletionService:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         classification = classify_request(request)
-        evidence_plan = EvidenceDrivenRouter(self.providers).plan(
+        evidence_plan = EvidenceDrivenRouter(effective_providers).plan(
             request,
             classification=classification,
             policy=snapshot.policy,
@@ -365,14 +425,40 @@ class ChatCompletionService:
             policy_version=evidence_plan.policy_version,
         )
 
-    def _live_routing_selected(self, client_id: UUID) -> bool:
+    async def _routing_control(self) -> RoutingRuntimeConfiguration:
+        if self.routing_control_resolver is not None:
+            return await self.routing_control_resolver.load()
+        mode: RoutingMode = (
+            "shadow"
+            if self.intelligent_routing_shadow_enabled
+            else "live"
+            if self.intelligent_routing_enabled
+            else "baseline"
+        )
+        return RoutingRuntimeConfiguration(
+            mode=mode,
+            rollout=self.intelligent_routing_rollout or IntelligentRoutingRollout(),
+            required_policy_version=self.intelligent_routing_required_policy_version,
+            required_score_version=self.intelligent_routing_required_score_version,
+        )
+
+    def _live_routing_selected(
+        self,
+        client_id: UUID,
+        control: RoutingRuntimeConfiguration | None = None,
+    ) -> bool:
+        if control is not None:
+            return control.live_selected(client_id)
         return self.intelligent_routing_enabled and (
             self.intelligent_routing_rollout is None
             or self.intelligent_routing_rollout.includes(client_id)
         )
 
     async def _record_shadow_decision(
-        self, request: ChatCompletionRequest, baseline: RoutingPlan
+        self,
+        request: ChatCompletionRequest,
+        baseline: RoutingPlan,
+        control: RoutingRuntimeConfiguration,
     ) -> None:
         if self.evidence_repository is None:
             logger.warning("intelligent_shadow_skipped", reason="evidence_repository_missing")
@@ -380,6 +466,17 @@ class ChatCompletionService:
         try:
             snapshot = await self.evidence_repository.load_active()
             self._record_evidence_freshness(snapshot)
+            if (
+                control.required_policy_version is not None
+                and snapshot.policy.version != control.required_policy_version
+            ) or (
+                control.required_score_version is not None
+                and snapshot.policy.score_version != control.required_score_version
+            ):
+                raise RoutingEvidenceError(
+                    "routing_evidence_version_mismatch",
+                    "Shadow evidence does not match rollout pins",
+                )
             classification = classify_request(request)
             shadow = EvidenceDrivenRouter(self.providers).plan(
                 request,

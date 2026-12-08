@@ -3,6 +3,11 @@
 This document defines the MVP HTTP interface. The machine-readable companion is
 [`openapi.yaml`](openapi.yaml).
 
+Regenerate the reference after an API change with
+`python scripts/generate_openapi.py`. The test suite compares that exact output
+with the checked-in file. Typed clients and examples live in `sdks/python`,
+`sdks/typescript`, and the [OpenAI migration guide](openai-migration.md).
+
 ## Compatibility policy
 
 The chat endpoint follows the commonly used OpenAI chat-completions shape for
@@ -11,8 +16,11 @@ messages, choices, and token usage. Gateway-specific request controls use the
 object. Clients that ignore unknown response fields can continue using the
 standard completion fields.
 
-The MVP supports non-streaming text completions only. A request with
-`stream: true` receives a validation error.
+The endpoint supports text, JSON, JSON Schema, function-tool declarations, and
+server-sent event delivery. Streaming uses the same routing, retry, budget, and
+usage lifecycle as a normal completion. Provider execution and exact usage
+settlement finish before the gateway emits the buffered SSE body, so a client
+disconnect cannot strand a reservation or cause a second charge.
 
 ## Authentication
 
@@ -79,6 +87,46 @@ The portal usage response extends the gateway totals with
 `threshold_reached`, or `limit_reached`; it is derived entirely from usage and
 budget metadata.
 
+Organization owners manage signed HTTPS callbacks at
+`/v1/portal/organizations/{organization_id}/webhooks`. Creation and secret
+rotation return a `whsec_` signing secret once; list and delivery APIs never
+return its ciphertext or plaintext. Supported event types are
+`budget.threshold_reached`, `budget.limit_reached`,
+`provider.health_changed`, `evaluation.completed`, `evaluation.failed`, and
+`rollout.changed`. Local and non-public IP literals are rejected; production
+deployments should also enforce an outbound network allowlist to prevent DNS
+rebinding from reaching private services.
+
+Webhook requests contain canonical JSON and the headers
+`X-Gateway-Event-Id`, `X-Gateway-Timestamp`, and
+`X-Gateway-Signature: v1=<hex-hmac-sha256>`. The signed message is
+`<timestamp>.<raw-body>`. Consumers should verify the signature before parsing,
+reject timestamps outside a five-minute window, and store event IDs to make
+processing replay-safe. The durable dispatcher retries transport failures,
+`408`, `429`, and `5xx` responses with bounded exponential backoff; other `4xx`
+responses fail permanently. Owners can inspect attempts without seeing event
+secrets or customer prompts.
+
+Organization provider credentials and governance policy are managed under
+`/v1/portal/organizations/{organization_id}/governance`. Only organization
+owners may create, rotate, disable, or test an OpenAI or Anthropic credential.
+The plaintext key is accepted only on create or rotate and is never returned;
+connection tests return a sanitized `passed` or `failed` result. The policy
+controls provider, model, and region allowlists, a minimum quality floor,
+metadata retention, and whether routing uses platform credentials, customer
+credentials, or prefers customer credentials. Prompt retention cannot be
+enabled. Audit history is downloadable from
+`/v1/portal/organizations/{organization_id}/audit-events/export.csv`.
+
+`GET /v1/portal/organizations/{organization_id}/billing/preview?period=YYYY-MM`
+keeps estimated provider cost, allowance debits, customer charges, credits,
+refunds, and provider reconciliation adjustments separate. Successful usage
+settlement writes immutable `provider_cost` and `allowance_debit` entries in the
+same database transaction. Each entry has a deterministic idempotency key, so a
+replayed settlement cannot add a duplicate financial event. No endpoint creates
+a customer charge yet; the zero value is intentional until plans and invoicing
+rules are approved.
+
 Create a client and its first key after applying database migrations:
 
 ```bash
@@ -133,6 +181,7 @@ make an atomic decision, the gateway fails closed with
 POST /v1/chat/completions
 Content-Type: application/json
 Authorization: Bearer gw_live_example
+Idempotency-Key: chat-request-01
 ```
 
 ### Example request
@@ -153,6 +202,7 @@ Authorization: Bearer gw_live_example
   "temperature": 0.2,
   "max_tokens": 400,
   "stream": false,
+  "response_format": {"type": "text"},
   "routing": {
     "strategy": "balanced",
     "allowed_providers": ["openai", "anthropic", "local"],
@@ -174,18 +224,66 @@ Authorization: Bearer gw_live_example
   adapters forward it.
 - `max_tokens` is between `1` and `32768`, subject to the selected model's
   context limit.
-- `stream` must be `false` in the MVP.
+- `stream: true` returns `text/event-stream`. Events use the
+  `chat.completion.chunk` shape, the final JSON event includes exact `usage` and
+  `gateway` metadata, and the stream ends with `data: [DONE]`. The gateway checks
+  for disconnects between chunks and stops delivery immediately. Streaming
+  requests cannot currently use `Idempotency-Key`; retries should start a new
+  stream.
+- `response_format` accepts `text`, `json_object`, or `json_schema`. A JSON
+  Schema request includes a stable name, schema object, and optional strict and
+  description fields.
+- `tools` accepts OpenAI-compatible function declarations. `tool_choice` may be
+  `none`, `auto`, `required`, or a declared function name. Duplicate functions,
+  undeclared named choices, and a required choice without tools are rejected
+  before routing.
 - `allowed_providers` can only reduce the customer's permitted providers.
 - `max_cost_usd` is a hard limit. The router removes candidates whose estimated
   cost exceeds it.
 - `disable_cache` bypasses both cache reads and writes.
 
+### Safe retries
+
+Clients may attach an `Idempotency-Key` containing 1 to 200 letters, numbers,
+periods, underscores, colons, or hyphens. The key is scoped to the authenticated
+customer and this operation. The gateway stores only an HMAC-derived lookup key
+and a SHA-256 request fingerprint; raw keys and prompts are not placed in Redis.
+
+The first accepted request returns `Idempotency-Replayed: false`. A completed
+retry with the same key and identical canonical request returns the original
+completion without another provider call, usage charge, or budget settlement
+and includes `Idempotency-Replayed: true`. The replay receives the current
+transport request ID so the response body and `X-Request-ID` remain consistent.
+
+Reusing a key with a different request returns `409
+idempotency_key_conflict`. A concurrent retry while the first request is still
+running returns `409 idempotency_request_in_progress` with `Retry-After`. If
+Redis cannot make a safe atomic claim, the request fails before a provider call
+with `503 idempotency_unavailable`. Completed records expire after
+`IDEMPOTENCY_TTL_SECONDS`; processing claims use the shorter
+`IDEMPOTENCY_PROCESSING_TTL_SECONDS` fail-closed window.
+
+Streaming requests reject `Idempotency-Key` with
+`400 idempotency_streaming_unsupported`. Usage has already been settled exactly
+once before streamed delivery begins, so disconnecting and retrying never leaves
+an open budget reservation.
+
 For `model: "auto"`, the gateway classifies the task as `simple`, `medium`, or
 `complex`. It removes candidates that violate provider allowlists, task
-capability, or the maximum estimated request cost. The selected strategy then
+capability, required structured-output or tool-use support, or the maximum
+estimated request cost. These feature requirements are hard filters for both
+automatic and explicit models, so an unsupported request fails before an
+upstream call. The selected strategy then
 optimizes estimated price (`cost`), typical response time (`latency`), model
 capability (`quality`), or a complexity-aware weighted score (`balanced`). An
 explicit model bypasses ranking but still respects allowlists and cost limits.
+
+OpenAI and Anthropic adapters translate structured-output and function-tool
+declarations to their native SDK contracts. OpenAI-compatible local adapters
+translate the same fields when the configured model profile declares those
+capabilities. Function results use the standard assistant `tool_calls` shape
+and `finish_reason: "tool_calls"`; provider-specific identifiers and arguments
+are normalized without exposing credentials or internal errors.
 
 ### Retries and fallback
 

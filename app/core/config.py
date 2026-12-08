@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     portal_email_rate_limit_window_seconds: int = Field(default=900, ge=60, le=86_400)
     response_cache_enabled: bool = True
     response_cache_ttl_seconds: int = Field(default=300, ge=1, le=86_400)
+    idempotency_ttl_seconds: int = Field(default=86_400, ge=60, le=604_800)
+    idempotency_processing_ttl_seconds: int = Field(default=300, ge=30, le=3_600)
     intelligent_routing_enabled: bool = False
     intelligent_routing_shadow_enabled: bool = False
     intelligent_routing_canary_percent: int = Field(default=100, ge=0, le=100)
@@ -42,6 +44,8 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = Field(default=1_048_576, ge=1_024, le=52_428_800)
     trusted_hosts: str = "*"
     gateway_api_key_pepper: SecretStr = SecretStr(DEFAULT_DEVELOPMENT_API_KEY_PEPPER)
+    secret_encryption_keys: SecretStr | None = None
+    secret_encryption_active_version: str = "v1"
     browser_session_ttl_seconds: int = Field(default=604_800, ge=300, le=2_592_000)
     browser_session_touch_interval_seconds: int = Field(default=300, ge=30, le=86_400)
     email_verification_ttl_seconds: int = Field(default=86_400, ge=300, le=604_800)
@@ -49,6 +53,9 @@ class Settings(BaseSettings):
     organization_invitation_ttl_seconds: int = Field(default=604_800, ge=3_600, le=2_592_000)
     portal_action_token_delivery: Literal["response", "smtp", "disabled"] = "response"
     portal_public_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8000")
+    grafana_public_url: AnyHttpUrl = AnyHttpUrl(
+        "http://localhost:3000/d/llm-gateway-overview/llm-gateway-overview"
+    )
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65_535)
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
@@ -60,6 +67,7 @@ class Settings(BaseSettings):
     openai_enabled: bool = False
     openai_api_key: SecretStr | None = None
     openai_model: str = Field(default="gpt-5.6-terra", min_length=1)
+    openai_context_window_tokens: int | None = Field(default=None, ge=1)
     openai_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     openai_input_cost_per_million_usd: float = Field(default=2.0, ge=0)
     openai_output_cost_per_million_usd: float = Field(default=12.0, ge=0)
@@ -68,6 +76,7 @@ class Settings(BaseSettings):
     anthropic_enabled: bool = False
     anthropic_api_key: SecretStr | None = None
     anthropic_model: str = Field(default="claude-sonnet-5-5", min_length=1)
+    anthropic_context_window_tokens: int | None = Field(default=None, ge=1)
     anthropic_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
     anthropic_input_cost_per_million_usd: float = Field(default=2.0, ge=0)
     anthropic_output_cost_per_million_usd: float = Field(default=10.0, ge=0)
@@ -77,6 +86,7 @@ class Settings(BaseSettings):
     local_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:11434/v1")
     local_api_key: SecretStr = SecretStr("ollama")
     local_model: str = Field(default="qwen3:8b", min_length=1)
+    local_context_window_tokens: int | None = Field(default=None, ge=1)
     local_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     local_input_cost_per_million_usd: float = Field(default=0.0, ge=0)
     local_output_cost_per_million_usd: float = Field(default=0.0, ge=0)
@@ -96,8 +106,7 @@ class Settings(BaseSettings):
         if self.openai_enabled and missing_key:
             raise ValueError("OPENAI_API_KEY is required when OPENAI_ENABLED is true")
         missing_anthropic_key = (
-            self.anthropic_api_key is None
-            or not self.anthropic_api_key.get_secret_value().strip()
+            self.anthropic_api_key is None or not self.anthropic_api_key.get_secret_value().strip()
         )
         if self.anthropic_enabled and missing_anthropic_key:
             raise ValueError("ANTHROPIC_API_KEY is required when ANTHROPIC_ENABLED is true")
@@ -113,13 +122,16 @@ class Settings(BaseSettings):
                 "INTELLIGENT_ROUTING_ENABLED and INTELLIGENT_ROUTING_SHADOW_ENABLED "
                 "cannot both be true"
             )
-        controlled_rollout = (
-            self.intelligent_routing_canary_percent < 100
-            or bool(self.intelligent_routing_customer_allowlist.strip())
+        controlled_rollout = self.intelligent_routing_canary_percent < 100 or bool(
+            self.intelligent_routing_customer_allowlist.strip()
         )
-        if self.intelligent_routing_enabled and controlled_rollout and (
-            not self.intelligent_routing_required_policy_version
-            or not self.intelligent_routing_required_score_version
+        if (
+            self.intelligent_routing_enabled
+            and controlled_rollout
+            and (
+                not self.intelligent_routing_required_policy_version
+                or not self.intelligent_routing_required_score_version
+            )
         ):
             raise ValueError(
                 "Controlled intelligent routing requires pinned policy and score versions"
@@ -137,16 +149,13 @@ class Settings(BaseSettings):
             if not self.smtp_from_email or not self.smtp_from_email.strip():
                 raise ValueError("SMTP_FROM_EMAIL is required when SMTP delivery is enabled")
             username_configured = bool(self.smtp_username and self.smtp_username.strip())
-            password_configured = bool(
-                self.smtp_password and self.smtp_password.get_secret_value()
-            )
+            password_configured = bool(self.smtp_password and self.smtp_password.get_secret_value())
             if username_configured != password_configured:
                 raise ValueError("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
             if not self.smtp_from_name.strip():
                 raise ValueError("SMTP_FROM_NAME must not be blank")
             if any(
-                character in f"{self.smtp_from_name}{self.smtp_from_email}"
-                for character in "\r\n"
+                character in f"{self.smtp_from_name}{self.smtp_from_email}" for character in "\r\n"
             ):
                 raise ValueError("SMTP sender fields cannot contain line breaks")
             assert self.smtp_from_email is not None
@@ -177,6 +186,11 @@ class Settings(BaseSettings):
             raise ValueError("TRUSTED_HOSTS must contain at least one host")
         if self.app_env == "production" and "*" in self.trusted_host_list:
             raise ValueError("TRUSTED_HOSTS must not contain '*' in production")
+        if self.app_env == "production" and (
+            self.secret_encryption_keys is None
+            or not self.secret_encryption_keys.get_secret_value().strip()
+        ):
+            raise ValueError("SECRET_ENCRYPTION_KEYS is required in production")
         return self
 
     @field_validator("intelligent_routing_customer_allowlist")
@@ -196,6 +210,18 @@ class Settings(BaseSettings):
     def normalize_optional_routing_version(cls, value: object) -> object:
         if isinstance(value, str):
             return value.strip() or None
+        return value
+
+    @field_validator(
+        "openai_context_window_tokens",
+        "anthropic_context_window_tokens",
+        "local_context_window_tokens",
+        mode="before",
+    )
+    @classmethod
+    def normalize_optional_context_window(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
         return value
 
     @property

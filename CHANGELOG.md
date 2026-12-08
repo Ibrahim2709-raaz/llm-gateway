@@ -1,11 +1,53 @@
 # Changelog
 
+## Unreleased
+
+- Added typed Python and TypeScript SDKs for normal and SSE chat completions.
+- Added an OpenAI chat-client migration guide and reproducible OpenAPI generator.
+- Added cancellation-safe SSE delivery, replay-safe idempotency, structured
+  outputs, function tools, and signed durable webhooks.
+- Added versioned AES-256-GCM secret encryption for product-managed credentials.
+- Added organization-owned OpenAI and Anthropic credentials with isolated
+  rotation, sanitized connection tests, and credential-source usage attribution.
+- Added provider, model, region, and quality governance in both routing engines,
+  hard-disabled prompt retention, and tenant-scoped CSV audit exports.
+- Added an append-only, replay-safe financial ledger with separate provider-cost
+  and allowance entries, provider-statement reconciliation, a billing preview,
+  and explicit zero customer charges until commercial rules are implemented.
+
 All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
 ### Added
 
+- Milestone 4 contract foundations: OpenAI-compatible JSON/JSON-Schema response
+  formats and function-tool declarations, hard capability filtering in both
+  baseline and evidence-driven routing, native OpenAI and Anthropic adapter
+  translation, and normalized assistant tool-call responses.
+- Customer-scoped chat idempotency keys backed by fail-closed Redis claims,
+  canonical request fingerprints, conflict and in-progress protection, and
+  completed response replay without duplicate provider cost or usage.
+
+- A platform-operator-only model catalog in the portal showing configured
+  availability, price estimates, context metadata, capabilities, latency,
+  quality, and routing eligibility without exposing provider credentials.
+- A two-person provider-pricing review workflow with sourced proposals,
+  independent approval or rejection, and immutable audit events; approved
+  proposals remain deployment inputs rather than silently changing live costs.
+- A privacy-safe platform evaluation console for run history, failure metadata,
+  and side-by-side score-version summaries without exposing prompts or outputs.
+- A guarded evaluation lifecycle in the operator portal: no-call cost
+  preflights, explicit cost ceilings and execution confirmation, immutable
+  draft-score publication, active-score comparisons, audited activation, and
+  rollback.
+- A database-backed routing control plane for pinned shadow and live canary
+  releases, stable customer allowlists, attributable change history, policy
+  activation and rollback, and emergency baseline control from both portal and
+  CLI.
+- A consolidated operator summary for routing concentration, classifier mix,
+  period-over-period provider-cost drift, evidence freshness, safety alerts,
+  and direct Grafana diagnosis.
 - Version 3 customer-portal MVP completion: owner-managed service accounts with
   one-time workload credentials and cascading revocation, visible monthly
   budget-threshold alerts, and atomic gateway API-key rotation.

@@ -21,6 +21,8 @@ USAGE_READ = "usage.read"
 ROUTING_READ = "routing.read"
 ROUTING_MANAGE = "routing.manage"
 AUDIT_READ = "audit.read"
+WEBHOOKS_MANAGE = "webhooks.manage"
+GOVERNANCE_MANAGE = "governance.manage"
 PLATFORM_MANAGE = "platform.manage"
 
 OWNER_PERMISSIONS = frozenset(
@@ -35,6 +37,8 @@ OWNER_PERMISSIONS = frozenset(
         ROUTING_READ,
         ROUTING_MANAGE,
         AUDIT_READ,
+        WEBHOOKS_MANAGE,
+        GOVERNANCE_MANAGE,
     }
 )
 
