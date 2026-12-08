@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from typing import Annotated, NoReturn
 from uuid import UUID
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.billing.ledger import financial_summary
 from app.core.errors import GatewayError
 from app.db.models import BudgetLimit
 from app.db.session import get_database_session
@@ -22,6 +24,7 @@ from app.identity.dependencies import (
 )
 from app.schemas.portal_usage import (
     BudgetResponse,
+    FinancialSummaryResponse,
     PortalUsageSummaryResponse,
     UpdateBudgetRequest,
 )
@@ -101,6 +104,33 @@ async def get_portal_usage_summary(
         budget_utilization_percent=utilization,
         budget_alert_state=alert_state,
     )
+
+
+@router.get(
+    "/billing/preview",
+    response_model=FinancialSummaryResponse,
+    operation_id="getPortalFinancialPreview",
+)
+async def get_financial_preview(
+    organization_id: UUID,
+    period: Annotated[str, Query(pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$")],
+    identity: Annotated[BrowserIdentity, Depends(authenticate_portal_session)],
+    database: Annotated[AsyncSession, Depends(get_database_session)],
+) -> FinancialSummaryResponse:
+    try:
+        require_organization_permission(
+            identity.principal,
+            organization_id=organization_id,
+            permission=USAGE_READ,
+        )
+    except AuthorizationError as exc:
+        _raise_authorization_error(exc)
+    summary = await financial_summary(
+        database,
+        client_id=identity.organization.client_id,
+        period=period,
+    )
+    return FinancialSummaryResponse(**asdict(summary))
 
 
 @router.put(

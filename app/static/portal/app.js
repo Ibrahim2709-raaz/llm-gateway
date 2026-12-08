@@ -112,6 +112,7 @@ function applyRoleVisibility() {
   $('[data-view="audit"]').classList.toggle("hidden", !isOwner);
   if (!isOwner && $('[data-page="audit"]:not(.hidden)')) showPage("overview");
   if (!isOwner && $('[data-page="service-accounts"]:not(.hidden)')) showPage("overview");
+  if (!isOwner && $('[data-page="governance"]:not(.hidden)')) showPage("overview");
   if (!canDevelop && $('[data-page="playground"]:not(.hidden)')) showPage("overview");
   if (!isPlatformOperator && $('[data-page="admin-models"]:not(.hidden)')) showPage("overview");
   if (!isPlatformOperator && $('[data-page="admin-evaluations"]:not(.hidden)')) showPage("overview");
@@ -134,14 +135,23 @@ async function loadAccount() {
 async function loadOverview() {
   if (!state.organization) return;
   const organizationId = state.organization.id;
-  const [usage, preference] = await Promise.all([
+  const [usage, preference, financials] = await Promise.all([
     api(`/v1/portal/organizations/${organizationId}/usage?period=${state.period}`),
     api(`/v1/portal/organizations/${organizationId}/routing/preference`),
+    api(`/v1/portal/organizations/${organizationId}/billing/preview?period=${state.period}`),
   ]);
   state.usage = usage;
   state.preference = preference.strategy;
   renderUsage(usage);
+  renderFinancials(financials);
   renderPreference(preference.strategy);
+}
+
+function renderFinancials(financials) {
+  $("#financial-provider-cost").textContent = formatMoney(financials.provider_cost_usd);
+  $("#financial-allowance").textContent = formatMoney(financials.allowance_debit_usd);
+  $("#financial-charge").textContent = formatMoney(financials.customer_charge_usd);
+  $("#financial-reconciliation").textContent = formatMoney(financials.reconciliation_adjustment_usd);
 }
 
 function renderUsage(usage) {
@@ -181,6 +191,25 @@ function renderPreference(strategy) {
   if (input) input.checked = true;
 }
 
+const splitList = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
+
+async function loadGovernance() {
+  if (state.organization?.role !== "owner") return;
+  const organizationId = state.organization.id;
+  const [credentials, policy] = await Promise.all([
+    api(`/v1/portal/organizations/${organizationId}/governance/provider-credentials`),
+    api(`/v1/portal/organizations/${organizationId}/governance/policy`),
+  ]);
+  $("#provider-credentials-table").innerHTML = credentials.data.map((credential) => `<tr><td><strong>${escapeHtml(titleCase(credential.provider))}</strong></td><td>${escapeHtml(credential.label)}</td><td><span class="status-badge ${credential.status === "active" ? "success" : "neutral"}">${escapeHtml(titleCase(credential.status))}</span></td><td>${credential.last_test_status ? `${escapeHtml(titleCase(credential.last_test_status))} · ${formatDate(credential.last_tested_at)}` : "Not tested"}</td><td><button class="text-button test-provider-credential" data-credential-id="${credential.id}">Test</button> <button class="text-button rotate-provider-credential" data-credential-id="${credential.id}">Rotate</button> <button class="text-button danger disable-provider-credential" data-credential-id="${credential.id}">Disable</button></td></tr>`).join("") || '<tr><td colspan="5" class="empty-state">No provider accounts connected.</td></tr>';
+  const form = $("#governance-policy-form");
+  form.elements.credential_mode.value = policy.credential_mode;
+  form.elements.allowed_providers.value = policy.allowed_providers.join(", ");
+  form.elements.allowed_models.value = policy.allowed_models.join(", ");
+  form.elements.allowed_regions.value = policy.allowed_regions.join(", ");
+  form.elements.minimum_quality.value = policy.minimum_quality;
+  form.elements.metadata_retention_days.value = policy.metadata_retention_days;
+}
+
 function showPage(name) {
   $$("[data-page]").forEach((page) => page.classList.toggle("hidden", page.dataset.page !== name));
   $$("[data-view]").forEach((item) => item.classList.toggle("is-active", item.dataset.view === name));
@@ -195,6 +224,7 @@ async function loadPage(name) {
   if (name === "keys") return loadKeys();
   if (name === "service-accounts") return loadServiceAccounts();
   if (name === "routing") return loadRouting();
+  if (name === "governance") return loadGovernance();
   if (name === "admin-models") return loadAdminModels();
   if (name === "admin-evaluations") return loadAdminEvaluations();
   if (name === "team") return loadMembers();
@@ -731,6 +761,7 @@ function bindEvents() {
   });
 
   $("#new-key-button").addEventListener("click", openCreateKeyDialog);
+  $("#new-provider-credential").addEventListener("click", openProviderCredentialDialog);
   $("#new-service-account-button").addEventListener("click", openCreateServiceAccountDialog);
   $("#new-pricing-proposal-button").addEventListener("click", openPricingProposalDialog);
   $("#new-evaluation-button").addEventListener("click", openEvaluationDialog);
@@ -783,6 +814,44 @@ function bindEvents() {
       toast("Service account revoked."); await loadServiceAccounts();
     } catch (error) { toast(error.message, true); }
   });
+  $("#governance-policy-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(event.currentTarget, true);
+    try {
+      const values = new FormData(event.currentTarget);
+      await api(`/v1/portal/organizations/${state.organization.id}/governance/policy`, { method: "PUT", body: {
+        credential_mode: values.get("credential_mode"),
+        allowed_providers: splitList(values.get("allowed_providers")),
+        allowed_models: splitList(values.get("allowed_models")),
+        allowed_regions: splitList(values.get("allowed_regions")),
+        minimum_quality: Number(values.get("minimum_quality")),
+        metadata_retention_days: Number(values.get("metadata_retention_days")),
+        prompt_retention_enabled: false,
+      } });
+      toast("Governance policy saved."); await loadGovernance();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(event.currentTarget, false); }
+  });
+  $("#provider-credentials-table").addEventListener("click", async (event) => {
+    const testButton = event.target.closest(".test-provider-credential");
+    const rotateButton = event.target.closest(".rotate-provider-credential");
+    const disableButton = event.target.closest(".disable-provider-credential");
+    try {
+      if (testButton) {
+        const result = await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${testButton.dataset.credentialId}/test`, { method: "POST" });
+        toast(`Provider connection ${result.status}.`, result.status !== "passed");
+      } else if (rotateButton) {
+        const apiKey = window.prompt("Enter the replacement provider API key. It will not be shown again.");
+        if (!apiKey) return;
+        await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${rotateButton.dataset.credentialId}/rotate`, { method: "POST", body: { api_key: apiKey } });
+        toast("Provider credential rotated.");
+      } else if (disableButton) {
+        if (!window.confirm("Disable this provider credential?")) return;
+        await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${disableButton.dataset.credentialId}`, { method: "DELETE" });
+        toast("Provider credential disabled.");
+      } else return;
+      await loadGovernance();
+    } catch (error) { toast(error.message, true); }
+  });
 }
 
 function openPasswordResetConfirm(token) {
@@ -804,6 +873,18 @@ function openCreateKeyDialog() {
       const created = await api(`/v1/portal/organizations/${state.organization.id}/api-keys`, { method: "POST", body: values });
       showOneTimeSecret("Save this key now", created.token, "You will not be able to see it again.");
       await loadKeys();
+    } catch (error) { toast(error.message, true); setBusy(event.currentTarget, false); }
+  });
+}
+
+function openProviderCredentialDialog() {
+  openDialog({ eyebrow: "PROVIDER CONNECTION", title: "Connect a provider account", content: '<form id="provider-credential-form"><label>Provider<select name="provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></label><label>Label<input name="label" maxlength="100" placeholder="Production account" required></label><label>Provider API key<input name="api_key" type="password" minlength="8" autocomplete="off" required></label><p class="muted">The key is encrypted before storage and is never returned by the API.</p><button class="button primary" type="submit">Connect provider</button></form>' });
+  $("#provider-credential-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(event.currentTarget, true);
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials`, { method: "POST", body: values });
+      $("#form-dialog").close(); toast("Provider account connected."); await loadGovernance();
     } catch (error) { toast(error.message, true); setBusy(event.currentTarget, false); }
   });
 }

@@ -1671,6 +1671,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/preview:
+    get:
+      tags:
+      - Portal usage
+      summary: Get Financial Preview
+      operationId: getPortalFinancialPreview
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialSummaryResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/portal/organizations/{organization_id}/budgets/{period}:
     put:
       tags:
@@ -3355,6 +3389,40 @@ components:
       required:
       - confirmation
       title: ExecuteEvaluationRunRequest
+    FinancialSummaryResponse:
+      properties:
+        period:
+          type: string
+          title: Period
+        provider_cost_usd:
+          type: string
+          title: Provider Cost Usd
+        allowance_debit_usd:
+          type: string
+          title: Allowance Debit Usd
+        customer_charge_usd:
+          type: string
+          title: Customer Charge Usd
+        credits_usd:
+          type: string
+          title: Credits Usd
+        refunds_usd:
+          type: string
+          title: Refunds Usd
+        reconciliation_adjustment_usd:
+          type: string
+          title: Reconciliation Adjustment Usd
+      additionalProperties: false
+      type: object
+      required:
+      - period
+      - provider_cost_usd
+      - allowance_debit_usd
+      - customer_charge_usd
+      - credits_usd
+      - refunds_usd
+      - reconciliation_adjustment_usd
+      title: FinancialSummaryResponse
     FunctionCall:
       properties:
         name:

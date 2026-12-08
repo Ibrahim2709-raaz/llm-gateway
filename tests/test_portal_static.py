@@ -31,6 +31,10 @@ def test_portal_shell_and_assets_are_served_by_gateway() -> None:
     assert 'id="routing-summary-alert"' in page.text
     assert 'id="routing-grafana-link"' in page.text
     assert 'id="budget-alert"' in page.text
+    assert 'data-view="governance"' in page.text
+    assert 'id="governance-policy-form"' in page.text
+    assert 'id="provider-credentials-table"' in page.text
+    assert 'id="financial-provider-cost"' in page.text
     assert page.headers["x-frame-options"] == "DENY"
     assert styles.status_code == 200
     assert "--canvas: #f7f2e8" in styles.text
@@ -58,6 +62,8 @@ def test_portal_shell_and_assets_are_served_by_gateway() -> None:
     assert 'platform_role === "platform_operator"' in script.text
     assert '.platform-only:not([data-page])' in script.text
     assert "/rotate" in script.text
+    assert "/governance/provider-credentials" in script.text
+    assert "/billing/preview" in script.text
     assert 'name="prompt"' not in script.text
 
 

@@ -118,6 +118,7 @@
           <button class="nav-item developer-only" data-view="playground"><span aria-hidden="true">▶</span> Playground</button>
           <button class="nav-item" data-view="usage"><span aria-hidden="true">◫</span> Usage & cost</button>
           <button class="nav-item" data-view="routing"><span aria-hidden="true">◇</span> Intelligent routing</button>
+          <button class="nav-item owner-only" data-view="governance"><span aria-hidden="true">◆</span> Providers & governance</button>
           <button class="nav-item platform-only" data-view="admin-models"><span aria-hidden="true">▦</span> Model catalog</button>
           <button class="nav-item platform-only" data-view="admin-evaluations"><span aria-hidden="true">◉</span> Evaluations</button>
           <button class="nav-item" data-view="keys"><span aria-hidden="true">⌁</span> API keys</button>
@@ -201,6 +202,12 @@
 
         <section class="page hidden" data-page="usage">
           <div class="page-heading"><div><p class="eyebrow blue">USAGE & COST</p><h1>Understand every token and dollar.</h1><p class="muted">Provider cost estimates remain separate from budgets and future customer billing.</p></div></div>
+          <div class="metric-grid">
+            <article class="metric-card"><p>Provider cost</p><strong id="financial-provider-cost">$0.00</strong><span class="metric-caption">Gateway estimate before reconciliation</span></article>
+            <article class="metric-card"><p>Allowance debit</p><strong id="financial-allowance">$0.00</strong><span class="metric-caption">Budget consumption</span></article>
+            <article class="metric-card"><p>Customer charge</p><strong id="financial-charge">$0.00</strong><span class="metric-caption">No commercial billing yet</span></article>
+            <article class="metric-card"><p>Reconciliation</p><strong id="financial-reconciliation">$0.00</strong><span class="metric-caption">Provider statement variance</span></article>
+          </div>
           <div class="card"><div class="table-wrap"><table><thead><tr><th>Period</th><th>Requests</th><th>Input tokens</th><th>Output tokens</th><th>Total tokens</th><th>Provider cost</th><th>Remaining</th></tr></thead><tbody id="usage-table"></tbody></table></div></div>
         </section>
 
@@ -208,6 +215,26 @@
           <div class="page-heading"><div><p class="eyebrow blue">INTELLIGENT ROUTING</p><h1>Control the goal. Inspect the choice.</h1><p class="muted">Your default guides automatic routing; explicit request settings still win.</p></div></div>
           <article class="card preference-card"><div><p class="eyebrow">ORGANIZATION DEFAULT</p><h2>Routing preference</h2><p class="muted">Choose the outcome the gateway should optimize when callers leave it unspecified.</p></div><form id="routing-preference-form" class="strategy-options"><label><input type="radio" name="strategy" value="balanced"><span><strong>Balanced</strong><small>Quality, speed, cost, and reliability</small></span></label><label><input type="radio" name="strategy" value="cost"><span><strong>Lowest cost</strong><small>Prefer the cheapest eligible model</small></span></label><label><input type="radio" name="strategy" value="latency"><span><strong>Lowest latency</strong><small>Prefer the fastest eligible model</small></span></label><label><input type="radio" name="strategy" value="quality"><span><strong>Highest quality</strong><small>Prefer the best measured score</small></span></label><button class="button primary" type="submit">Save preference</button></form></article>
           <article class="card"><div class="card-heading"><div><p class="eyebrow">RECENT DECISIONS</p><h2>Why each model was selected</h2></div><span class="privacy-note">Prompts are not stored</span></div><div id="routing-decisions" class="decision-list"><p class="empty-state">No routing decisions yet.</p></div></article>
+        </section>
+
+        <section class="page hidden" data-page="governance">
+          <div class="page-heading"><div><p class="eyebrow blue">PROVIDERS & GOVERNANCE</p><h1>Connect models without giving up control.</h1><p class="muted">Provider keys are encrypted server-side and never returned. Organization rules apply to every automatic route.</p></div><button id="new-provider-credential" class="button primary" type="button">Connect provider</button></div>
+          <article class="card">
+            <div class="card-heading"><div><p class="eyebrow">CONNECTED ACCOUNTS</p><h2>Provider credentials</h2></div><span class="privacy-note">Connection tests return status only</span></div>
+            <div class="table-wrap"><table><thead><tr><th>Provider</th><th>Label</th><th>Status</th><th>Last test</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody id="provider-credentials-table"><tr><td colspan="5" class="empty-state">No provider accounts connected.</td></tr></tbody></table></div>
+          </article>
+          <article class="card preference-card">
+            <div><p class="eyebrow">ORGANIZATION POLICY</p><h2>Routing guardrails</h2><p class="muted">Blank allowlists mean unrestricted. Prompt retention remains disabled.</p></div>
+            <form id="governance-policy-form">
+              <label>Credential mode<select name="credential_mode"><option value="platform_only">Platform only</option><option value="customer_preferred">Prefer organization keys</option><option value="customer_only">Organization keys only</option></select></label>
+              <label>Allowed providers <input name="allowed_providers" placeholder="openai, anthropic"></label>
+              <label>Allowed models <input name="allowed_models" placeholder="gpt-5, claude-sonnet"></label>
+              <label>Allowed regions <input name="allowed_regions" placeholder="ca, us"></label>
+              <div class="form-grid two"><label>Minimum measured quality <input name="minimum_quality" type="number" min="0" max="1" step="0.01" value="0"></label><label>Metadata retention days <input name="metadata_retention_days" type="number" min="1" max="3650" value="90"></label></div>
+              <p class="privacy-note">Prompt storage: disabled</p>
+              <button class="button primary" type="submit">Save governance policy</button>
+            </form>
+          </article>
         </section>
 
         <section class="page hidden platform-only" data-page="admin-models">

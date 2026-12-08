@@ -438,6 +438,38 @@ class UsageRecord(UUIDPrimaryKeyMixin, Base):
     )
 
 
+class FinancialLedgerEntry(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "financial_ledger_entries"
+    __table_args__ = (
+        CheckConstraint(
+            "entry_type IN ('provider_cost', 'allowance_debit', 'customer_charge', "
+            "'credit', 'refund', 'reconciliation_adjustment')",
+            name="financial_ledger_entry_type",
+        ),
+        CheckConstraint("direction IN ('debit', 'credit')", name="financial_ledger_direction"),
+        CheckConstraint("amount_usd >= 0", name="financial_ledger_non_negative_amount"),
+        Index("ix_financial_ledger_client_created", "client_id", "created_at"),
+    )
+
+    client_id: Mapped[UUID] = mapped_column(
+        ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    usage_record_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("usage_records.id", ondelete="RESTRICT"), index=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    entry_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    external_reference: Mapped[str | None] = mapped_column(String(255), index=True)
+    entry_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+
 class EvaluationDataset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "evaluation_datasets"
     __table_args__ = (

@@ -192,6 +192,15 @@ sanitized result, and audit events are exportable as tenant-scoped CSV.
 
 ## Milestone 6: Billing and financial controls
 
+Status: foundation complete. Settled usage creates distinct immutable provider
+cost and allowance-debit entries transactionally. Deterministic idempotency
+keys make settlement and provider-statement reconciliation replay-safe. The
+customer portal exposes a financial preview that keeps provider cost, allowance,
+future customer charge, credits, refunds, and reconciliation differences
+separate. No customer charge or payment integration is active. Plans, included
+usage, overages, invoice generation, refunds, disputes, and payment-provider
+work remain before this milestone is complete.
+
 ### Work
 
 - Reconcile gateway estimates with provider usage exports or billing APIs.

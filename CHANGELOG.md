@@ -11,6 +11,9 @@
   rotation, sanitized connection tests, and credential-source usage attribution.
 - Added provider, model, region, and quality governance in both routing engines,
   hard-disabled prompt retention, and tenant-scoped CSV audit exports.
+- Added an append-only, replay-safe financial ledger with separate provider-cost
+  and allowance entries, provider-statement reconciliation, a billing preview,
+  and explicit zero customer charges until commercial rules are implemented.
 
 All notable changes to this project are documented in this file.
 

@@ -118,6 +118,15 @@ credentials, or prefers customer credentials. Prompt retention cannot be
 enabled. Audit history is downloadable from
 `/v1/portal/organizations/{organization_id}/audit-events/export.csv`.
 
+`GET /v1/portal/organizations/{organization_id}/billing/preview?period=YYYY-MM`
+keeps estimated provider cost, allowance debits, customer charges, credits,
+refunds, and provider reconciliation adjustments separate. Successful usage
+settlement writes immutable `provider_cost` and `allowance_debit` entries in the
+same database transaction. Each entry has a deterministic idempotency key, so a
+replayed settlement cannot add a duplicate financial event. No endpoint creates
+a customer charge yet; the zero value is intentional until plans and invoicing
+rules are approved.
+
 Create a client and its first key after applying database migrations:
 
 ```bash

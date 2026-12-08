@@ -92,6 +92,9 @@ async def test_settle_replaces_reservation_with_actual_usage() -> None:
     session.execute.return_value = query_result(record)
     provider_config_id = uuid4()
     session.scalar.return_value = provider_config_id
+    ledger_keys = Mock()
+    ledger_keys.all.return_value = []
+    session.scalars.return_value = ledger_keys
     service = DatabaseUsageService(session)
     provider_account_id = uuid4()
 

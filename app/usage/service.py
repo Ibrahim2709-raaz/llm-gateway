@@ -172,6 +172,10 @@ class DatabaseUsageService:
         record.cost_usd = normalize_actual_cost(actual_cost_usd)
         record.latency_ms = latency_ms
         record.status = "success"
+        await self.session.flush()
+        from app.billing.ledger import record_usage_settlement
+
+        await record_usage_settlement(self.session, record=record)
         await self.session.commit()
 
     async def fail(self, request_id: UUID, client_id: UUID, *, latency_ms: int) -> None:

@@ -349,6 +349,16 @@ customer-preferred, or customer-only credentials, and set metadata retention.
 Prompt retention remains hard-disabled. Both routing engines enforce the
 effective policy; usage labels platform-owned and customer-owned provider calls.
 
+Every settled request also writes separate immutable `provider_cost` and
+`allowance_debit` ledger entries with replay-safe idempotency keys. The portal's
+Usage & cost page shows provider estimates, allowance consumption, future
+customer charges, and provider-statement reconciliation as separate numbers.
+Operators can import a statement variance with
+`llm-gateway-reconcile-provider`; importing the same provider/reference twice
+returns the original entry instead of double-counting it. Customer charging and
+payment processing remain deliberately disabled until plans and invoice rules
+are implemented.
+
 Retryable provider failures open the provider/model circuit after five
 consecutive failures by default. Configure the threshold and cooldown with
 `PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD` and

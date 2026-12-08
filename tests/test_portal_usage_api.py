@@ -6,7 +6,12 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.routes.portal_usage import get_portal_usage_summary, update_portal_budget
+from app.api.routes.portal_usage import (
+    get_financial_preview,
+    get_portal_usage_summary,
+    update_portal_budget,
+)
+from app.billing.ledger import FinancialSummary
 from app.db.models import BrowserSession, Organization, OrganizationMembership, User
 from app.identity.authorization import Principal
 from app.identity.dependencies import BrowserIdentity
@@ -68,6 +73,7 @@ def test_portal_usage_routes_are_in_openapi_contract() -> None:
         paths = client.get("/openapi.json").json()["paths"]
     assert "/v1/portal/organizations/{organization_id}/usage" in paths
     assert "/v1/portal/organizations/{organization_id}/budgets/{period}" in paths
+    assert "/v1/portal/organizations/{organization_id}/billing/preview" in paths
 
 
 @pytest.mark.anyio
@@ -100,6 +106,36 @@ async def test_billing_viewer_can_read_organization_usage(
     assert response.budget_alert_threshold_percent == 80
     assert response.budget_alert_state == "within_budget"
     assert response.budget_utilization_percent == 7.5
+
+
+@pytest.mark.anyio
+async def test_billing_viewer_sees_separate_financial_dimensions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    identity = browser_identity(role="billing_viewer")
+    summary = FinancialSummary(
+        period="2026-10",
+        provider_cost_usd=Decimal("3"),
+        allowance_debit_usd=Decimal("3.25"),
+        customer_charge_usd=Decimal("4"),
+        credits_usd=Decimal("0.50"),
+        refunds_usd=Decimal("0.25"),
+        reconciliation_adjustment_usd=Decimal("-0.10"),
+    )
+    operation = AsyncMock(return_value=summary)
+    monkeypatch.setattr("app.api.routes.portal_usage.financial_summary", operation)
+
+    response = await get_financial_preview(
+        identity.organization.id,
+        "2026-10",
+        identity,
+        MagicMock(),
+    )
+
+    assert response.provider_cost_usd == Decimal("3")
+    assert response.allowance_debit_usd == Decimal("3.25")
+    assert response.customer_charge_usd == Decimal("4")
+    operation.assert_awaited_once()
 
 
 @pytest.mark.anyio
