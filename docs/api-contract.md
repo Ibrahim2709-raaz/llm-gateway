@@ -3,6 +3,11 @@
 This document defines the MVP HTTP interface. The machine-readable companion is
 [`openapi.yaml`](openapi.yaml).
 
+Regenerate the reference after an API change with
+`python scripts/generate_openapi.py`. The test suite compares that exact output
+with the checked-in file. Typed clients and examples live in `sdks/python`,
+`sdks/typescript`, and the [OpenAI migration guide](openai-migration.md).
+
 ## Compatibility policy
 
 The chat endpoint follows the commonly used OpenAI chat-completions shape for

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Added typed Python and TypeScript SDKs for normal and SSE chat completions.
+- Added an OpenAI chat-client migration guide and reproducible OpenAPI generator.
+- Added cancellation-safe SSE delivery, replay-safe idempotency, structured
+  outputs, function tools, and signed durable webhooks.
+- Added versioned AES-256-GCM secret encryption for product-managed credentials.
+
 All notable changes to this project are documented in this file.
 
 ## [Unreleased]

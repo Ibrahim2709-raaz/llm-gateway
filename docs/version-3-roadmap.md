@@ -125,7 +125,7 @@ and the consolidated operational summary are implemented.
 
 ## Milestone 4: Developer experience and API completeness
 
-Status: in progress. The versioned request contract now accepts text, JSON,
+Status: complete. The versioned request contract accepts text, JSON,
 JSON Schema, and function-tool declarations; both baseline and evidence-driven
 routers require matching provider and score capabilities before execution.
 OpenAI, Anthropic, and local OpenAI-compatible adapters translate the supported
@@ -138,6 +138,12 @@ Organization webhook endpoints now encrypt signing secrets with a versioned
 AES-GCM key ring, expose those secrets only on creation or rotation, and record
 bounded retry outcomes. Rollout and evaluation-completion changes enqueue
 privacy-safe events transactionally.
+Typed synchronous and asynchronous Python clients and a strict TypeScript
+client now cover normal completions, idempotent retries, SSE iteration, errors,
+and cancellation signals. A basic OpenAI chat client migrates by changing its
+API key and base URL, while first-party SDKs expose the gateway-specific routing
+and cost contract. The checked-in OpenAPI 3.1 reference is generated from the
+running FastAPI application and a drift test requires it to remain current.
 
 ### Work
 
