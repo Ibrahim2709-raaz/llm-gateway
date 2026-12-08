@@ -75,6 +75,8 @@ class UsageTracker(Protocol):
         output_tokens: int,
         actual_cost_usd: Decimal,
         latency_ms: int,
+        credential_source: str = "platform",
+        provider_account_id: UUID | None = None,
     ) -> None: ...
 
     async def fail(self, request_id: UUID, client_id: UUID, *, latency_ms: int) -> None: ...
@@ -150,6 +152,8 @@ class DatabaseUsageService:
         output_tokens: int,
         actual_cost_usd: Decimal,
         latency_ms: int,
+        credential_source: str = "platform",
+        provider_account_id: UUID | None = None,
     ) -> None:
         record = await self._locked_record(request_id, client_id)
         provider_config_id = await self.session.scalar(
@@ -159,6 +163,8 @@ class DatabaseUsageService:
             )
         )
         record.provider_config_id = provider_config_id
+        record.provider_account_id = provider_account_id
+        record.credential_source = credential_source
         record.provider = provider
         record.model = model
         record.input_tokens = input_tokens

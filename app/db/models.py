@@ -247,6 +247,65 @@ class OrganizationRoutingPreference(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class OrganizationProviderCredential(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organization_provider_credentials"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "provider", "label", name="uq_organization_provider_credential"
+        ),
+        CheckConstraint("provider IN ('openai', 'anthropic')", name="provider_credential_provider"),
+        CheckConstraint("status IN ('active', 'disabled')", name="provider_credential_status"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    encrypted_api_key: Mapped[str] = mapped_column(String(2_048), nullable=False)
+    encryption_key_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False, index=True)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_status: Mapped[str | None] = mapped_column(String(32))
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class OrganizationGovernancePolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organization_governance_policies"
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_organization_governance_policy"),
+        CheckConstraint("minimum_quality >= 0 AND minimum_quality <= 1", name="governance_quality"),
+        CheckConstraint(
+            "metadata_retention_days >= 1 AND metadata_retention_days <= 3650",
+            name="governance_retention",
+        ),
+        CheckConstraint(
+            "credential_mode IN ('platform_only', 'customer_preferred', 'customer_only')",
+            name="governance_credential_mode",
+        ),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    allowed_providers: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_models: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_regions: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    minimum_quality: Mapped[Decimal] = mapped_column(
+        Numeric(4, 3), default=Decimal("0"), nullable=False
+    )
+    metadata_retention_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    prompt_retention_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
+    credential_mode: Mapped[str] = mapped_column(
+        String(32), default="platform_only", nullable=False
+    )
+    updated_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
 class AuditEvent(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "audit_events"
     __table_args__ = (
@@ -363,6 +422,10 @@ class UsageRecord(UUIDPrimaryKeyMixin, Base):
     provider_config_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("provider_configs.id", ondelete="SET NULL")
     )
+    provider_account_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("organization_provider_credentials.id", ondelete="SET NULL"), index=True
+    )
+    credential_source: Mapped[str] = mapped_column(String(32), default="platform", nullable=False)
     provider: Mapped[str | None] = mapped_column(String(64))
     model: Mapped[str | None] = mapped_column(String(128))
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

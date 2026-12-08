@@ -31,6 +31,7 @@ class TokenUsage(TypedDict):
 class GatewayMetadata(TypedDict, total=False):
     request_id: str
     provider: str
+    credential_source: Literal["platform", "customer"]
     cost_usd: float
     cached: bool
     routing_strategy: str

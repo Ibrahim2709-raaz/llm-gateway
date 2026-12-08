@@ -107,6 +107,17 @@ processing replay-safe. The durable dispatcher retries transport failures,
 responses fail permanently. Owners can inspect attempts without seeing event
 secrets or customer prompts.
 
+Organization provider credentials and governance policy are managed under
+`/v1/portal/organizations/{organization_id}/governance`. Only organization
+owners may create, rotate, disable, or test an OpenAI or Anthropic credential.
+The plaintext key is accepted only on create or rotate and is never returned;
+connection tests return a sanitized `passed` or `failed` result. The policy
+controls provider, model, and region allowlists, a minimum quality floor,
+metadata retention, and whether routing uses platform credentials, customer
+credentials, or prefers customer credentials. Prompt retention cannot be
+enabled. Audit history is downloadable from
+`/v1/portal/organizations/{organization_id}/audit-events/export.csv`.
+
 Create a client and its first key after applying database migrations:
 
 ```bash

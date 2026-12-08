@@ -85,6 +85,16 @@ class EvidenceDrivenRouter:
                 and provider.name not in request.routing.allowed_providers
             ):
                 continue
+            if (
+                request.routing.allowed_models is not None
+                and provider.model not in request.routing.allowed_models
+            ):
+                continue
+            if (
+                request.routing.allowed_regions is not None
+                and provider.routing_profile.region not in request.routing.allowed_regions
+            ):
+                continue
             if not required.issubset(provider.routing_profile.capabilities):
                 continue
             live = stats.get((provider.name, provider.model), OperationalModelStats())
@@ -125,6 +135,11 @@ class EvidenceDrivenRouter:
 
             quality_floor = self._quality_floor(policy, classification)
             if not explicit and quality < quality_floor:
+                continue
+            if (
+                request.routing.minimum_quality is not None
+                and quality < request.routing.minimum_quality
+            ):
                 continue
             latency_ms = (
                 live.observed_latency_ms

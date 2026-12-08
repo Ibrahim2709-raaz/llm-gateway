@@ -29,12 +29,12 @@ uses dependency-free HTML, CSS, and JavaScript served by FastAPI instead of a
 separate React deployment, reducing the launch attack surface and operational
 footprint. The portal playground remains deliberately simple while the public
 API now supports cancellation-aware SSE delivery with final usage metadata.
-Milestone 3 is complete. Milestone 4 is in progress: structured-output,
-function-tool contracts, replay-safe idempotency, and buffered streaming are
-complete. Signed, retryable webhook delivery now has a durable outbox,
-timestamped HMAC verification, replay-safe event IDs, one-time secret rotation,
-and delivery inspection. Typed SDKs and generated reference material remain.
-Milestones 5 through 7 remain post-MVP product increments.
+Milestones 3 through 5 are complete. The administrator control plane, developer
+contract, SDKs, streaming, durable signed webhooks, encrypted organization
+provider credentials, governance constraints, secret-free connection tests,
+credential-source accounting, and audit export are implemented and tested.
+Milestones 6 and 7 remain product increments; Milestone 6 begins with an
+immutable financial ledger before any payment-provider integration.
 
 ## Product principles
 
@@ -163,6 +163,15 @@ running FastAPI application and a drift test requires it to remain current.
 - Webhook delivery is signed, retryable, observable, and replay-safe.
 
 ## Milestone 5: Bring-your-own-provider keys and governance
+
+Status: complete. Organization-owned OpenAI and Anthropic keys are encrypted
+with tenant- and record-bound AES-GCM context, rotated independently, never
+returned, and used through request-scoped clients. Organizations choose
+platform-only, customer-preferred, or customer-only credentials. Provider,
+model, region, and quality constraints apply to both routing engines; usage
+records retain credential ownership separately. Prompt retention remains
+disabled, metadata retention is configurable, connection tests expose only a
+sanitized result, and audit events are exportable as tenant-scoped CSV.
 
 ### Work
 

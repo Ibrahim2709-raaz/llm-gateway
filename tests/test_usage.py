@@ -93,6 +93,7 @@ async def test_settle_replaces_reservation_with_actual_usage() -> None:
     provider_config_id = uuid4()
     session.scalar.return_value = provider_config_id
     service = DatabaseUsageService(session)
+    provider_account_id = uuid4()
 
     await service.settle(
         record.request_id,
@@ -103,9 +104,13 @@ async def test_settle_replaces_reservation_with_actual_usage() -> None:
         output_tokens=25,
         actual_cost_usd=Decimal("0.123456785"),
         latency_ms=321,
+        credential_source="customer",
+        provider_account_id=provider_account_id,
     )
 
     assert record.provider_config_id == provider_config_id
+    assert record.provider_account_id == provider_account_id
+    assert record.credential_source == "customer"
     assert record.provider == "openai"
     assert record.model == "test-model"
     assert record.input_tokens == 100

@@ -133,6 +133,21 @@ class ProviderRouter:
             return False
         if request.model != "auto" and provider.model != request.model:
             return False
+        if (
+            request.routing.allowed_models is not None
+            and provider.model not in request.routing.allowed_models
+        ):
+            return False
+        if (
+            request.routing.allowed_regions is not None
+            and provider.routing_profile.region not in request.routing.allowed_regions
+        ):
+            return False
+        if (
+            request.routing.minimum_quality is not None
+            and provider.routing_profile.quality_score < request.routing.minimum_quality
+        ):
+            return False
         if not required_capabilities(request).issubset(provider.routing_profile.capabilities):
             return False
         return not (

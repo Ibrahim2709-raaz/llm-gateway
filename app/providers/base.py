@@ -35,6 +35,7 @@ class ModelRoutingProfile:
     max_complexity: TaskComplexity = "complex"
     auto_selectable: bool = True
     capabilities: frozenset[str] = frozenset({"text_generation"})
+    region: str = "global"
 
 
 class ProviderError(Exception):

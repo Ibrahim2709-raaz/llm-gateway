@@ -7,6 +7,7 @@ from app.api.routes import (
     portal_admin,
     portal_audit,
     portal_auth,
+    portal_governance,
     portal_keys,
     portal_members,
     portal_playground,
@@ -22,6 +23,7 @@ api_router.include_router(chat.router)
 api_router.include_router(health.router)
 api_router.include_router(usage.router)
 api_router.include_router(portal_auth.router)
+api_router.include_router(portal_governance.router)
 api_router.include_router(portal_admin.router)
 api_router.include_router(portal_audit.router)
 api_router.include_router(portal_members.router)

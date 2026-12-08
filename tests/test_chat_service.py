@@ -468,6 +468,8 @@ async def test_service_reserves_and_settles_durable_usage() -> None:
         output_tokens=5,
         actual_cost_usd=Decimal("0.25"),
         latency_ms=123,
+        credential_source="platform",
+        provider_account_id=None,
     )
     tracker.fail.assert_not_awaited()
     metrics.record_provider_attempt.assert_called_once_with("successful", "successful-1", "success")

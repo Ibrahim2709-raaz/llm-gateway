@@ -43,6 +43,7 @@ def test_create_chat_completion_with_mock_provider(client: TestClient) -> None:
     assert body["gateway"] == {
         "request_id": request_id,
         "provider": "mock",
+            "credential_source": "platform",
         "cost_usd": 0.0,
         "cached": False,
         "routing_strategy": "cost",

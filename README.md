@@ -162,10 +162,10 @@ This is the completed Version 3 minimum viable product. The administrator
 control plane now adds reviewed pricing, guarded evaluations, score and policy
 activation, persistent shadow/canary controls, evidence pins, operational
 summaries, and an emergency baseline rollback available from both the portal
-and CLI. Streaming, SDKs, bring-your-own-provider keys, commercial billing,
-and production-scale deployment remain documented post-MVP increments rather
-than launch claims. See the [Version 3 roadmap](docs/version-3-roadmap.md) for
-that boundary.
+and CLI. Streaming, typed SDKs, signed webhooks, and bring-your-own-provider
+governance are now implemented. Commercial billing and production-scale
+deployment remain documented later increments rather than launch claims. See
+the [Version 3 roadmap](docs/version-3-roadmap.md) for that boundary.
 
 ## Project documentation
 
@@ -287,7 +287,8 @@ Organization owners can review the portal audit feed at
 `/v1/portal/organizations/{id}/audit-events`. Audit metadata is filtered by
 organization and rejects sensitive fields; PostgreSQL now also blocks every
 `UPDATE` or `DELETE` against the audit table so append-only history is enforced
-below the application layer.
+below the application layer. The `/export.csv` route provides a tenant-scoped,
+portable export without prompt or credential data.
 
 For local development, `PORTAL_ACTION_TOKEN_DELIVERY=response` returns the
 one-time email verification token from registration so the flow can be tested
@@ -332,12 +333,21 @@ exponential backoff; permanent `4xx` responses fail immediately. Run
 outbox. Delivery attempts and status are visible from the endpoint's
 `/deliveries` route.
 
-Webhook and future bring-your-own-provider secrets use versioned AES-256-GCM
+Webhook and bring-your-own-provider secrets use versioned AES-256-GCM
 envelope encryption. Production requires `SECRET_ENCRYPTION_KEYS` as a
 comma-separated `version:base64-key` key ring and
 `SECRET_ENCRYPTION_ACTIVE_VERSION`. Keep old versions configured while records
 are rotated; a database backup without the external key ring cannot decrypt
 stored secrets.
+
+Organization owners manage OpenAI and Anthropic credentials and routing policy
+under `/v1/portal/organizations/{id}/governance`. Stored keys are never returned,
+connection tests expose only `passed` or `failed`, and rotation is isolated by
+organization and credential ID. Policy can restrict providers, models,
+deployment regions, and measured quality, select platform-only,
+customer-preferred, or customer-only credentials, and set metadata retention.
+Prompt retention remains hard-disabled. Both routing engines enforce the
+effective policy; usage labels platform-owned and customer-owned provider calls.
 
 Retryable provider failures open the provider/model circuit after five
 consecutive failures by default. Configure the threshold and cooldown with

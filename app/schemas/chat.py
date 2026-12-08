@@ -77,10 +77,13 @@ class RoutingOptions(BaseModel):
 
     strategy: Literal["balanced", "cost", "latency", "quality"] = "balanced"
     allowed_providers: list[str] | None = Field(default=None, min_length=1)
+    allowed_models: list[str] | None = Field(default=None, min_length=1)
+    allowed_regions: list[str] | None = Field(default=None, min_length=1)
+    minimum_quality: float | None = Field(default=None, ge=0, le=1)
     max_cost_usd: float | None = Field(default=None, ge=0)
     disable_cache: bool = False
 
-    @field_validator("allowed_providers")
+    @field_validator("allowed_providers", "allowed_models", "allowed_regions")
     @classmethod
     def providers_must_be_unique(cls, providers: list[str] | None) -> list[str] | None:
         if providers is not None and len(providers) != len(set(providers)):
@@ -181,6 +184,7 @@ class GatewayMetadata(BaseModel):
 
     request_id: UUID
     provider: str
+    credential_source: Literal["platform", "customer"] = "platform"
     cost_usd: float = Field(ge=0)
     cached: bool
     routing_strategy: Literal["explicit", "balanced", "cost", "latency", "quality"]

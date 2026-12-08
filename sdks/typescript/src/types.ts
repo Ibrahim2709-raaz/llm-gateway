@@ -34,6 +34,7 @@ export interface TokenUsage {
 export interface GatewayMetadata {
   request_id: string;
   provider: string;
+  credential_source: "platform" | "customer";
   cost_usd: number;
   cached: boolean;
   routing_strategy: string;

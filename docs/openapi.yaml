@@ -324,6 +324,268 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials:
+    post:
+      tags:
+      - Portal governance
+      summary: Create Credential
+      operationId: createPortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProviderCredentialRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    get:
+      tags:
+      - Portal governance
+      summary: List Credentials
+      operationId: listPortalProviderCredentials
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}/rotate:
+    post:
+      tags:
+      - Portal governance
+      summary: Rotate Credential
+      operationId: rotatePortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateProviderCredentialRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderCredentialResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}/test:
+    post:
+      tags:
+      - Portal governance
+      summary: Test Credential
+      operationId: testPortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderConnectionTestResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/provider-credentials/{credential_id}:
+    delete:
+      tags:
+      - Portal governance
+      summary: Disable Credential
+      operationId: disablePortalProviderCredential
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: credential_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Credential Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/governance/policy:
+    get:
+      tags:
+      - Portal governance
+      summary: Get Policy
+      operationId: getPortalGovernancePolicy
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernancePolicyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - Portal governance
+      summary: Update Policy
+      operationId: updatePortalGovernancePolicy
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovernancePolicyRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GovernancePolicyResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/portal/admin/models:
     get:
       tags:
@@ -935,6 +1197,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditEventListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/audit-events/export.csv:
+    get:
+      tags:
+      - Portal audit
+      summary: Export Audit Events
+      operationId: exportPortalAuditEvents
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
         '422':
           description: Validation Error
           content:
@@ -2506,6 +2794,33 @@ components:
       - source_url
       - rationale
       title: CreatePricingProposalRequest
+    CreateProviderCredentialRequest:
+      properties:
+        provider:
+          type: string
+          enum:
+          - openai
+          - anthropic
+          title: Provider
+        label:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Label
+        api_key:
+          type: string
+          maxLength: 512
+          minLength: 8
+          format: password
+          title: Api Key
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - provider
+      - label
+      - api_key
+      title: CreateProviderCredentialRequest
     CreateServiceAccountRequest:
       properties:
         name:
@@ -3104,6 +3419,13 @@ components:
         provider:
           type: string
           title: Provider
+        credential_source:
+          type: string
+          enum:
+          - platform
+          - customer
+          title: Credential Source
+          default: platform
         cost_usd:
           type: number
           minimum: 0.0
@@ -3193,6 +3515,118 @@ components:
       - estimated_cost_usd
       - attempts
       title: GatewayMetadata
+    GovernancePolicyRequest:
+      properties:
+        allowed_providers:
+          items:
+            type: string
+            enum:
+            - openai
+            - anthropic
+            - local
+            - mock
+          type: array
+          title: Allowed Providers
+        allowed_models:
+          items:
+            type: string
+          type: array
+          title: Allowed Models
+        allowed_regions:
+          items:
+            type: string
+          type: array
+          title: Allowed Regions
+        minimum_quality:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Minimum Quality
+          default: 0
+        metadata_retention_days:
+          type: integer
+          maximum: 3650.0
+          minimum: 1.0
+          title: Metadata Retention Days
+          default: 90
+        prompt_retention_enabled:
+          type: boolean
+          const: false
+          title: Prompt Retention Enabled
+          default: false
+        credential_mode:
+          type: string
+          enum:
+          - platform_only
+          - customer_preferred
+          - customer_only
+          title: Credential Mode
+          default: platform_only
+      additionalProperties: false
+      type: object
+      title: GovernancePolicyRequest
+    GovernancePolicyResponse:
+      properties:
+        allowed_providers:
+          items:
+            type: string
+            enum:
+            - openai
+            - anthropic
+            - local
+            - mock
+          type: array
+          title: Allowed Providers
+        allowed_models:
+          items:
+            type: string
+          type: array
+          title: Allowed Models
+        allowed_regions:
+          items:
+            type: string
+          type: array
+          title: Allowed Regions
+        minimum_quality:
+          type: number
+          maximum: 1.0
+          minimum: 0.0
+          title: Minimum Quality
+          default: 0
+        metadata_retention_days:
+          type: integer
+          maximum: 3650.0
+          minimum: 1.0
+          title: Metadata Retention Days
+          default: 90
+        prompt_retention_enabled:
+          type: boolean
+          const: false
+          title: Prompt Retention Enabled
+          default: false
+        credential_mode:
+          type: string
+          enum:
+          - platform_only
+          - customer_preferred
+          - customer_only
+          title: Credential Mode
+          default: platform_only
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - organization_id
+      title: GovernancePolicyResponse
     HTTPValidationError:
       properties:
         detail:
@@ -3774,6 +4208,91 @@ components:
       - created_at
       - reviewed_at
       title: PricingProposalResponse
+    ProviderConnectionTestResponse:
+      properties:
+        credential_id:
+          type: string
+          format: uuid
+          title: Credential Id
+        status:
+          type: string
+          enum:
+          - passed
+          - failed
+          title: Status
+      additionalProperties: false
+      type: object
+      required:
+      - credential_id
+      - status
+      title: ProviderConnectionTestResponse
+    ProviderCredentialListResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/ProviderCredentialResponse'
+          type: array
+          title: Data
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      title: ProviderCredentialListResponse
+    ProviderCredentialResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        provider:
+          type: string
+          enum:
+          - openai
+          - anthropic
+          title: Provider
+        label:
+          type: string
+          title: Label
+        status:
+          type: string
+          enum:
+          - active
+          - disabled
+          title: Status
+        last_test_status:
+          anyOf:
+          - type: string
+            enum:
+            - passed
+            - failed
+          - type: 'null'
+          title: Last Test Status
+        last_tested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Tested At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - provider
+      - label
+      - status
+      - last_test_status
+      - last_tested_at
+      - created_at
+      - updated_at
+      title: ProviderCredentialResponse
     PublishEvaluationScoresRequest:
       properties:
         score_version:
@@ -3959,6 +4478,20 @@ components:
       - decision
       - review_note
       title: ReviewPricingProposalRequest
+    RotateProviderCredentialRequest:
+      properties:
+        api_key:
+          type: string
+          maxLength: 512
+          minLength: 8
+          format: password
+          title: Api Key
+          writeOnly: true
+      additionalProperties: false
+      type: object
+      required:
+      - api_key
+      title: RotateProviderCredentialRequest
     RotatedApiKeyResponse:
       properties:
         revoked_api_key_id:
@@ -4241,6 +4774,29 @@ components:
             minItems: 1
           - type: 'null'
           title: Allowed Providers
+        allowed_models:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Allowed Models
+        allowed_regions:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            minItems: 1
+          - type: 'null'
+          title: Allowed Regions
+        minimum_quality:
+          anyOf:
+          - type: number
+            maximum: 1.0
+            minimum: 0.0
+          - type: 'null'
+          title: Minimum Quality
         max_cost_usd:
           anyOf:
           - type: number

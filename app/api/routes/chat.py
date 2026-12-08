@@ -14,6 +14,7 @@ from app.cache.service import RedisResponseCache
 from app.core.config import get_settings
 from app.core.errors import GatewayError
 from app.db.session import get_database_session
+from app.governance.service import DatabaseGovernanceResolver, OrganizationProviderResolver
 from app.idempotency.service import (
     IdempotencyConflictError,
     IdempotencyInProgressError,
@@ -29,6 +30,7 @@ from app.routing.preferences import DatabaseRoutingPreferenceResolver
 from app.routing.repository import DatabaseRoutingEvidenceRepository
 from app.routing.rollout import IntelligentRoutingRollout
 from app.schemas.chat import ChatCompletionRequest, ChatCompletionResponse
+from app.security.secrets import SecretCipher
 from app.services.chat import ChatCompletionService
 from app.usage.service import DatabaseUsageService
 
@@ -74,6 +76,11 @@ def get_chat_service(
         # customer portal, even when intelligent routing is disabled.
         evidence_repository=DatabaseRoutingEvidenceRepository(session),
         routing_preference_resolver=DatabaseRoutingPreferenceResolver(session),
+        governance_resolver=DatabaseGovernanceResolver(session),
+        provider_resolver=OrganizationProviderResolver(
+            session,
+            SecretCipher.from_settings(settings),
+        ),
         routing_control_resolver=DatabaseRoutingControlResolver(session, settings),
     )
 

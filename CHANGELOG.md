@@ -7,6 +7,10 @@
 - Added cancellation-safe SSE delivery, replay-safe idempotency, structured
   outputs, function tools, and signed durable webhooks.
 - Added versioned AES-256-GCM secret encryption for product-managed credentials.
+- Added organization-owned OpenAI and Anthropic credentials with isolated
+  rotation, sanitized connection tests, and credential-source usage attribution.
+- Added provider, model, region, and quality governance in both routing engines,
+  hard-disabled prompt retention, and tenant-scoped CSV audit exports.
 
 All notable changes to this project are documented in this file.
 
