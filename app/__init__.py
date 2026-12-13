@@ -1,1 +1,1 @@
-"""LLM Gateway application package."""
+"""InferDispatch application package."""

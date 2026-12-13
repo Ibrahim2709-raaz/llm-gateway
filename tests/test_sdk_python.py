@@ -9,7 +9,12 @@ import pytest
 SDK_ROOT = Path(__file__).resolve().parents[1] / "sdks" / "python"
 sys.path.insert(0, str(SDK_ROOT))
 
+from inferdispatch import GatewayClient as InferDispatchClient  # noqa: E402
 from llm_gateway import AsyncGatewayClient, GatewayClient, GatewayError  # noqa: E402
+
+
+def test_inferdispatch_namespace_preserves_sdk_compatibility() -> None:
+    assert InferDispatchClient is GatewayClient
 
 
 def completion() -> dict[str, object]:

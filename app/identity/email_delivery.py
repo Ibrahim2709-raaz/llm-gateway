@@ -47,14 +47,14 @@ class SmtpPortalEmailDelivery:
         await self._send(
             PortalActionEmail(
                 recipient=recipient,
-                subject="Verify your LLM Gateway email",
+                subject="Verify your InferDispatch email",
                 text_body=(
-                    "Verify your LLM Gateway email by opening this link:\n\n"
+                    "Verify your InferDispatch email by opening this link:\n\n"
                     f"{link}\n\nThis link can be used once."
                 ),
                 html_body=self._html_message(
                     heading="Verify your email",
-                    explanation="Finish creating your LLM Gateway organization.",
+                    explanation="Finish creating your InferDispatch organization.",
                     action="Verify email",
                     link=link,
                 ),
@@ -66,14 +66,14 @@ class SmtpPortalEmailDelivery:
         await self._send(
             PortalActionEmail(
                 recipient=recipient,
-                subject="Reset your LLM Gateway password",
+                subject="Reset your InferDispatch password",
                 text_body=(
-                    "Reset your LLM Gateway password by opening this link:\n\n"
+                    "Reset your InferDispatch password by opening this link:\n\n"
                     f"{link}\n\nIf you did not request this, you can ignore this email."
                 ),
                 html_body=self._html_message(
                     heading="Reset your password",
-                    explanation="Choose a new password for your LLM Gateway account.",
+                    explanation="Choose a new password for your InferDispatch account.",
                     action="Reset password",
                     link=link,
                 ),
@@ -92,9 +92,9 @@ class SmtpPortalEmailDelivery:
         await self._send(
             PortalActionEmail(
                 recipient=recipient,
-                subject=f"Join {organization_name} on LLM Gateway",
+                subject=f"Join {organization_name} on InferDispatch",
                 text_body=(
-                    f"You were invited to join {organization_name} on LLM Gateway.\n\n"
+                    f"You were invited to join {organization_name} on InferDispatch.\n\n"
                     f"Accept the invitation: {link}\n\nThis link can be used once."
                 ),
                 html_body=self._html_message(

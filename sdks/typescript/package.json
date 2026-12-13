@@ -1,7 +1,7 @@
 {
-  "name": "@llm-gateway/sdk",
+  "name": "@inferdispatch/sdk",
   "version": "0.3.0",
-  "description": "Typed TypeScript client for LLM Gateway",
+  "description": "Typed TypeScript client for InferDispatch",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

@@ -130,7 +130,7 @@ rules are approved.
 Create a client and its first key after applying database migrations:
 
 ```bash
-llm-gateway-create-key --client-name example --key-name production
+inferdispatch-create-key --client-name example --key-name production
 ```
 
 The plaintext key is displayed once. The database stores only a visible prefix
@@ -410,7 +410,7 @@ remaining budget receive `402 budget_exceeded` before any provider call.
 Operators create or update a monthly limit with:
 
 ```bash
-llm-gateway-set-budget \
+inferdispatch-set-budget \
   --client-id <client-uuid> \
   --period 2026-10 \
   --limit-usd 25 \

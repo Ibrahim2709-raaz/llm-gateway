@@ -18,7 +18,7 @@ Before enabling live intelligent routing:
 Example starting control:
 
 ```bash
-llm-gateway-routing-foundation rollout-set \
+inferdispatch-routing-foundation rollout-set \
   --mode live --canary-percent 0 \
   --allow-client <internal-client-uuid> \
   --policy-version policy-v2 --score-version scores-v2 \
@@ -38,7 +38,7 @@ percentage keeps existing customers in a deterministic cohort.
 The fastest rollback does not modify database evidence and works without the
 portal:
 
-1. Run `llm-gateway-routing-foundation emergency-baseline --actor
+1. Run `inferdispatch-routing-foundation emergency-baseline --actor
    <incident-commander> --reason "<incident reference>"`.
 2. Confirm the command reports baseline mode and a new control version.
 3. Confirm new responses report `routing_policy_version: baseline-v1`.

@@ -182,7 +182,7 @@
   "templating": {"list": []},
   "time": {"from": "now-1h", "to": "now"},
   "timezone": "browser",
-  "title": "LLM Gateway Overview",
-  "uid": "llm-gateway-overview",
+  "title": "InferDispatch Overview",
+  "uid": "inferdispatch-overview",
   "version": 4
 }

@@ -1,7 +1,7 @@
-# LLM Gateway Python SDK
+# InferDispatch Python SDK
 
 ```python
-from llm_gateway import GatewayClient
+from inferdispatch import GatewayClient
 
 with GatewayClient(api_key="gw_live_...", base_url="https://gateway.example.com") as client:
     result = client.chat.completions.create({

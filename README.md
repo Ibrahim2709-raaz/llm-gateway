@@ -1,9 +1,17 @@
-# LLM Gateway
+# InferDispatch
+
+**Send every task to the right model.** InferDispatch is a governed,
+multi-provider AI gateway that routes requests by measured quality, cost,
+latency, availability, and customer policy.
 
 [![CI](https://github.com/Ibrahim2709-raaz/llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Ibrahim2709-raaz/llm-gateway/actions/workflows/ci.yml)
 
-A multi-provider LLM API gateway that routes requests according to cost, latency,
-availability, and task complexity.
+The source repository keeps its historical `llm-gateway` URL for stable links.
+New product-facing packages and commands use the InferDispatch name; documented
+legacy command and metric identifiers remain compatible.
+
+See the [brand and domain guide](docs/branding.md) for naming boundaries and the
+domain activation checklist.
 
 ## Gateway capabilities
 
@@ -69,12 +77,12 @@ inspect the versioned foundation without exposing it through a customer API:
 
 ```bash
 alembic upgrade head
-llm-gateway-routing-foundation seed
-llm-gateway-routing-foundation show
+inferdispatch-routing-foundation seed
+inferdispatch-routing-foundation show
 # Promote a reviewed draft policy:
-llm-gateway-routing-foundation activate candidate-v1 --actor release-bot --reason "gates passed"
+inferdispatch-routing-foundation activate candidate-v1 --actor release-bot --reason "gates passed"
 # Return to a previously active policy:
-llm-gateway-routing-foundation rollback baseline-v1 --actor on-call --reason "rollback"
+inferdispatch-routing-foundation rollback baseline-v1 --actor on-call --reason "rollback"
 ```
 
 The seed is idempotent. It records the released `baseline-v1` policy and creates
@@ -88,8 +96,8 @@ the primary task category, difficulty, confidence, matched safe signals, reason
 codes, and classifier version without calling an LLM or storing the prompt:
 
 ```bash
-llm-gateway-classify "Summarize this Python function and list the key points"
-llm-gateway-classifier-eval --split heldout
+inferdispatch-classify "Summarize this Python function and list the key points"
+inferdispatch-classifier-eval --split heldout
 ```
 
 The classifier passed the initial labeled validation gate and now supplies task
@@ -102,14 +110,14 @@ The evaluation harness can be demonstrated without paid provider credentials:
 
 ```bash
 alembic upgrade head
-llm-gateway-eval seed-smoke
-llm-gateway-eval create --provider mock --model mock-1
-llm-gateway-eval run <RUN_ID>
-llm-gateway-eval show <RUN_ID>
-llm-gateway-eval publish-scores <RUN_ID> --score-version mock-smoke-v1
+inferdispatch-eval seed-smoke
+inferdispatch-eval create --provider mock --model mock-1
+inferdispatch-eval run <RUN_ID>
+inferdispatch-eval show <RUN_ID>
+inferdispatch-eval publish-scores <RUN_ID> --score-version mock-smoke-v1
 ```
 
-Use `llm-gateway-eval resume <RUN_ID>` after an interrupted run. Each completed
+Use `inferdispatch-eval resume <RUN_ID>` after an interrupted run. Each completed
 case is committed independently, so resume skips immutable existing results.
 Publishing scores is allowed only for a fully completed run with no failed cases;
 it creates a draft score version and never activates routing automatically.
@@ -117,11 +125,11 @@ After operator review, activate a sufficiently sampled score version with a
 bounded freshness window:
 
 ```bash
-llm-gateway-eval compare-scores --provider openai --model MODEL \
+inferdispatch-eval compare-scores --provider openai --model MODEL \
   --score-version VERSION
-llm-gateway-eval activate-scores --provider openai --model MODEL \
+inferdispatch-eval activate-scores --provider openai --model MODEL \
   --score-version VERSION --actor release-bot --valid-days 30
-llm-gateway-eval rollback-scores --provider openai --model MODEL \
+inferdispatch-eval rollback-scores --provider openai --model MODEL \
   --score-version PREVIOUS_VERSION --actor on-call
 ```
 
@@ -205,7 +213,7 @@ Open:
 Try the mock completion endpoint:
 
 ```bash
-llm-gateway-create-key --client-name demo
+inferdispatch-create-key --client-name demo
 
 curl http://localhost:8000/v1/chat/completions \
   -H "Authorization: Bearer <the-key-printed-above>" \
@@ -329,7 +337,7 @@ or rotation. Each canonical JSON delivery includes a stable event ID,
 should reject timestamps older than five minutes and deduplicate the event ID.
 Transient network errors, `408`, `429`, and `5xx` responses retry with bounded
 exponential backoff; permanent `4xx` responses fail immediately. Run
-`llm-gateway-dispatch-webhooks` from a scheduler or worker to process the durable
+`inferdispatch-dispatch-webhooks` from a scheduler or worker to process the durable
 outbox. Delivery attempts and status are visible from the endpoint's
 `/deliveries` route.
 
@@ -354,7 +362,7 @@ Every settled request also writes separate immutable `provider_cost` and
 Usage & cost page shows provider estimates, allowance consumption, future
 customer charges, and provider-statement reconciliation as separate numbers.
 Operators can import a statement variance with
-`llm-gateway-reconcile-provider`; importing the same provider/reference twice
+`inferdispatch-reconcile-provider`; importing the same provider/reference twice
 returns the original entry instead of double-counting it. Customer charging and
 payment processing remain deliberately disabled until plans and invoice rules
 are implemented.
@@ -503,7 +511,7 @@ Configure a monthly customer budget using the client ID printed by the key
 creation command:
 
 ```bash
-llm-gateway-set-budget \
+inferdispatch-set-budget \
   --client-id <client-uuid> \
   --period 2026-10 \
   --limit-usd 25
@@ -531,12 +539,12 @@ outside the web application so incident rollback remains available if the
 portal is unhealthy:
 
 ```bash
-llm-gateway-routing-foundation rollout-show
-llm-gateway-routing-foundation rollout-set \
+inferdispatch-routing-foundation rollout-show
+inferdispatch-routing-foundation rollout-set \
   --mode live --canary-percent 5 \
   --policy-version policy-v2 --score-version scores-v2 \
   --actor release-operator --reason "validated canary"
-llm-gateway-routing-foundation emergency-baseline \
+inferdispatch-routing-foundation emergency-baseline \
   --actor incident-commander --reason "provider incident"
 ```
 
@@ -554,7 +562,7 @@ docker compose up --build
 The Compose stack starts the gateway, PostgreSQL, Redis, Prometheus, and
 Grafana. The gateway waits for both required data services to become healthy,
 applies Alembic migrations, and then starts FastAPI. Prometheus is available at
-<http://localhost:9090>; the provisioned **LLM Gateway Overview** dashboard is
+<http://localhost:9090>; the provisioned **InferDispatch Overview** dashboard is
 available in Grafana at <http://localhost:3000>. Anonymous access is enabled
 for this local development stack only.
 
@@ -576,7 +584,7 @@ With the stack running, create a dedicated test key and pass it to the
 dependency-free smoke-test script:
 
 ```bash
-docker compose exec gateway llm-gateway-create-key --client-name smoke-test
+docker compose exec gateway inferdispatch-create-key --client-name smoke-test
 python scripts/e2e_smoke.py --api-key <the-key-printed-above>
 ```
 
@@ -600,13 +608,13 @@ With the full Compose stack running, create a client key inside the gateway
 container:
 
 ```bash
-docker compose exec gateway llm-gateway-create-key --client-name demo
+docker compose exec gateway inferdispatch-create-key --client-name demo
 ```
 
 Use the printed client ID to set a budget:
 
 ```bash
-docker compose exec gateway llm-gateway-set-budget \
+docker compose exec gateway inferdispatch-set-budget \
   --client-id <client-uuid> --period 2026-10 --limit-usd 25
 ```
 

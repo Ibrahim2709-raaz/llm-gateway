@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Adopted the InferDispatch product name, preferred SDK namespaces, CLI names,
+  portal and email identity, monitoring labels, and production domain plan while
+  preserving legacy CLI, Python-import, metric, database, and repository-link
+  compatibility.
 - Added typed Python and TypeScript SDKs for normal and SSE chat completions.
 - Added an OpenAI chat-client migration guide and reproducible OpenAPI generator.
 - Added cancellation-safe SSE delivery, replay-safe idempotency, structured

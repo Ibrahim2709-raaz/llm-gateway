@@ -3,9 +3,9 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "llm-gateway"
+name = "inferdispatch"
 version = "0.3.0"
-description = "Multi-provider LLM gateway with routing, limits, cost tracking, and observability"
+description = "InferDispatch multi-provider AI routing, governance, cost, and observability platform"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -34,6 +34,15 @@ dev = [
 ]
 
 [project.scripts]
+inferdispatch-create-key = "app.cli.create_api_key:main"
+inferdispatch-classify = "app.cli.classify_request:main"
+inferdispatch-classifier-eval = "app.cli.evaluate_classifier:main"
+inferdispatch-eval = "app.cli.evaluation_harness:main"
+inferdispatch-dispatch-webhooks = "app.cli.dispatch_webhooks:main"
+inferdispatch-reconcile-provider = "app.cli.reconcile_provider:main"
+inferdispatch-routing-foundation = "app.cli.routing_foundation:main"
+inferdispatch-set-budget = "app.cli.set_budget:main"
+# Compatibility aliases retained for existing installations and automation.
 llm-gateway-create-key = "app.cli.create_api_key:main"
 llm-gateway-classify = "app.cli.classify_request:main"
 llm-gateway-classifier-eval = "app.cli.evaluate_classifier:main"

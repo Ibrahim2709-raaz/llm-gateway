@@ -1,7 +1,7 @@
-# LLM Gateway TypeScript SDK
+# InferDispatch TypeScript SDK
 
 ```ts
-import { GatewayClient } from "@llm-gateway/sdk";
+import { GatewayClient } from "@inferdispatch/sdk";
 
 const gateway = new GatewayClient({
   apiKey: process.env.LLM_GATEWAY_API_KEY!,

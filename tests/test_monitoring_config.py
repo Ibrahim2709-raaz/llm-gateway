@@ -23,12 +23,12 @@ def test_routing_alerts_have_unique_names_and_runbooks() -> None:
 
     assert len(names) == len(set(names))
     assert {
-        "LLMGatewayHighFailureRate",
-        "LLMGatewayProviderCircuitOpen",
-        "LLMGatewayShadowEvaluationSkipped",
-        "LLMGatewayShadowLowAgreement",
-        "LLMGatewayRoutingConcentration",
-        "LLMGatewayRoutingEvidenceExpiringSoon",
-        "LLMGatewayIntelligentCostEstimateDrift",
+        "InferDispatchHighFailureRate",
+        "InferDispatchProviderCircuitOpen",
+        "InferDispatchShadowEvaluationSkipped",
+        "InferDispatchShadowLowAgreement",
+        "InferDispatchRoutingConcentration",
+        "InferDispatchRoutingEvidenceExpiringSoon",
+        "InferDispatchIntelligentCostEstimateDrift",
     } <= set(names)
     assert all(rule["annotations"]["runbook_url"].startswith("https://") for rule in alerts)

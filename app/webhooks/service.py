@@ -176,7 +176,7 @@ class WebhookDispatcher:
         )
         headers = {
             "Content-Type": "application/json",
-            "User-Agent": "llm-gateway-webhooks/1.0",
+            "User-Agent": "inferdispatch-webhooks/1.0",
             "X-Gateway-Event-Id": str(delivery.event_id),
             "X-Gateway-Timestamp": str(timestamp),
             "X-Gateway-Signature": sign_webhook(

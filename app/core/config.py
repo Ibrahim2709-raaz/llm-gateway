@@ -16,7 +16,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "LLM Gateway"
+    app_name: str = "InferDispatch"
     app_version: str = "0.3.0"
     app_env: Literal["development", "test", "production"] = "development"
     log_level: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     portal_action_token_delivery: Literal["response", "smtp", "disabled"] = "response"
     portal_public_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:8000")
     grafana_public_url: AnyHttpUrl = AnyHttpUrl(
-        "http://localhost:3000/d/llm-gateway-overview/llm-gateway-overview"
+        "http://localhost:3000/d/inferdispatch-overview/inferdispatch-overview"
     )
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65_535)
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
     smtp_from_email: str | None = None
-    smtp_from_name: str = Field(default="LLM Gateway", min_length=1, max_length=200)
+    smtp_from_name: str = Field(default="InferDispatch", min_length=1, max_length=200)
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     openai_enabled: bool = False
     openai_api_key: SecretStr | None = None

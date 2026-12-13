@@ -1,4 +1,4 @@
-# LLM Gateway: Professor Project Brief
+# InferDispatch: Professor Project Brief
 
 ## The project in one sentence
 
