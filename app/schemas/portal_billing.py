@@ -119,3 +119,13 @@ class LedgerAdjustmentResponse(PortalBillingSchema):
     idempotency_key: str
     external_reference: str | None
     created_at: datetime
+
+
+class CheckoutSessionRequest(PortalBillingSchema):
+    plan_code: str = Field(pattern=r"^(starter|team|business)$")
+    customer_email: str | None = Field(default=None, max_length=320)
+
+
+class CheckoutSessionResponse(PortalBillingSchema):
+    checkout_session_id: str
+    checkout_url: str

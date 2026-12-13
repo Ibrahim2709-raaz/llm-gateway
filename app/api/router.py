@@ -16,6 +16,7 @@ from app.api.routes import (
     portal_service_accounts,
     portal_usage,
     portal_webhooks,
+    stripe_webhooks,
     usage,
 )
 
@@ -35,4 +36,5 @@ api_router.include_router(portal_billing.router)
 api_router.include_router(portal_routing.router)
 api_router.include_router(portal_service_accounts.router)
 api_router.include_router(portal_webhooks.router)
+api_router.include_router(stripe_webhooks.router)
 api_router.include_router(metrics.router)
