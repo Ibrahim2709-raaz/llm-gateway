@@ -15,6 +15,8 @@ from app.billing.service import (
     issue_refund,
     list_invoices,
 )
+from app.billing.stripe import create_checkout_session
+from app.core.config import get_settings
 from app.core.errors import GatewayError
 from app.db.models import BillingInvoiceLine
 from app.db.session import get_database_session
@@ -33,6 +35,8 @@ from app.identity.dependencies import (
 from app.schemas.portal_billing import (
     BillingPlanListResponse,
     BillingPlanResponse,
+    CheckoutSessionRequest,
+    CheckoutSessionResponse,
     FinalizedInvoiceResponse,
     InvoiceLineResponse,
     InvoiceListResponse,
@@ -427,4 +431,27 @@ async def post_issue_refund(
         idempotency_key=entry.idempotency_key,
         external_reference=entry.external_reference,
         created_at=entry.created_at,
+    )
+
+
+@router.post(
+    "/checkout",
+    response_model=CheckoutSessionResponse,
+    operation_id="createPortalBillingCheckoutSession",
+)
+async def post_create_checkout_session(
+    organization_id: UUID,
+    payload: CheckoutSessionRequest,
+    identity: Annotated[BrowserIdentity, Depends(require_portal_csrf)],
+) -> CheckoutSessionResponse:
+    _authorize(identity, organization_id, BUDGETS_MANAGE)
+    session_data = await create_checkout_session(
+        settings=get_settings(),
+        organization_id=organization_id,
+        plan_code=payload.plan_code,
+        customer_email=payload.customer_email,
+    )
+    return CheckoutSessionResponse(
+        checkout_session_id=session_data["id"],
+        checkout_url=session_data["url"],
     )

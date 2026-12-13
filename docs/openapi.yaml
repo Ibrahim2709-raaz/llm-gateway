@@ -2031,6 +2031,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/checkout:
+    post:
+      tags:
+      - Portal billing
+      summary: Post Create Checkout Session
+      operationId: createPortalBillingCheckoutSession
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutSessionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutSessionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/portal/organizations/{organization_id}/routing/decisions:
     get:
       tags:
@@ -2427,6 +2468,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WebhookDeliveryListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/webhooks/stripe:
+    post:
+      tags:
+      - Stripe webhooks
+      summary: Receive Stripe Webhook
+      operationId: receiveStripeWebhook
+      parameters:
+      - name: Stripe-Signature
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Stripe-Signature
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StripeWebhookResponse'
         '422':
           description: Validation Error
           content:
@@ -2985,6 +3054,37 @@ components:
       - role
       - content
       title: ChatMessage
+    CheckoutSessionRequest:
+      properties:
+        plan_code:
+          type: string
+          pattern: ^(starter|team|business)$
+          title: Plan Code
+        customer_email:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Customer Email
+      additionalProperties: false
+      type: object
+      required:
+      - plan_code
+      title: CheckoutSessionRequest
+    CheckoutSessionResponse:
+      properties:
+        checkout_session_id:
+          type: string
+          title: Checkout Session Id
+        checkout_url:
+          type: string
+          title: Checkout Url
+      additionalProperties: false
+      type: object
+      required:
+      - checkout_session_id
+      - checkout_url
+      title: CheckoutSessionResponse
     Choice:
       properties:
         index:
@@ -5909,6 +6009,30 @@ components:
       - created_at
       - last_used_at
       title: ServiceAccountSummary
+    StripeWebhookResponse:
+      properties:
+        status:
+          type: string
+          title: Status
+        event_type:
+          type: string
+          title: Event Type
+        event_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Event Id
+        ledger_entry_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ledger Entry Id
+      additionalProperties: false
+      type: object
+      required:
+      - status
+      - event_type
+      title: StripeWebhookResponse
     SubscriptionResponse:
       properties:
         organization_id:

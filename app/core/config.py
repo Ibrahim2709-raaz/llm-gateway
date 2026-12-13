@@ -64,6 +64,11 @@ class Settings(BaseSettings):
     smtp_from_email: str | None = None
     smtp_from_name: str = Field(default="InferDispatch", min_length=1, max_length=200)
     smtp_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    stripe_billing_enabled: bool = False
+    stripe_secret_key: SecretStr | None = None
+    stripe_webhook_secret: SecretStr | None = None
+    stripe_checkout_success_url: str = "http://localhost:8000/portal"
+    stripe_checkout_cancel_url: str = "http://localhost:8000/portal"
     openai_enabled: bool = False
     openai_api_key: SecretStr | None = None
     openai_model: str = Field(default="gpt-5.6-terra", min_length=1)
