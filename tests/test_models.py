@@ -2,6 +2,8 @@ from app.db.base import Base
 from app.db.models import (
     ApiKey,
     AuditEvent,
+    BillingInvoice,
+    BillingInvoiceLine,
     BrowserSession,
     BudgetLimit,
     Client,
@@ -12,6 +14,7 @@ from app.db.models import (
     FinancialLedgerEntry,
     ModelCapabilityScore,
     Organization,
+    OrganizationBillingSubscription,
     OrganizationGovernancePolicy,
     OrganizationInvitation,
     OrganizationMembership,
@@ -38,6 +41,8 @@ def test_initial_database_tables_are_registered() -> None:
     assert set(Base.metadata.tables) == {
         ApiKey.__tablename__,
         AuditEvent.__tablename__,
+        BillingInvoice.__tablename__,
+        BillingInvoiceLine.__tablename__,
         BrowserSession.__tablename__,
         BudgetLimit.__tablename__,
         Client.__tablename__,
@@ -48,6 +53,7 @@ def test_initial_database_tables_are_registered() -> None:
         FinancialLedgerEntry.__tablename__,
         ModelCapabilityScore.__tablename__,
         Organization.__tablename__,
+        OrganizationBillingSubscription.__tablename__,
         OrganizationInvitation.__tablename__,
         OrganizationGovernancePolicy.__tablename__,
         OrganizationMembership.__tablename__,

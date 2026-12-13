@@ -1,3 +1,6 @@
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
@@ -56,3 +59,24 @@ def test_openapi_document_is_available(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.json()["info"]["title"] == "InferDispatch"
+
+
+@pytest.mark.anyio
+async def test_dependency_availability_helpers() -> None:
+    connection = AsyncMock()
+    connect_cm = MagicMock()
+    connect_cm.__aenter__ = AsyncMock(return_value=connection)
+    connect_cm.__aexit__ = AsyncMock(return_value=False)
+    engine = MagicMock()
+    engine.connect.return_value = connect_cm
+    assert await health.database_is_available(engine, 1.0) is True
+
+    connection.execute.side_effect = RuntimeError("db down")
+    assert await health.database_is_available(engine, 1.0) is False
+
+    redis = MagicMock()
+    redis.ping = AsyncMock(return_value=True)
+    assert await health.redis_is_available(redis, 1.0) is True
+
+    redis.ping = AsyncMock(side_effect=RuntimeError("redis down"))
+    assert await health.redis_is_available(redis, 1.0) is False

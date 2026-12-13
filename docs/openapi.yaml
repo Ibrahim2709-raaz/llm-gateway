@@ -1752,6 +1752,285 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/plans:
+    get:
+      tags:
+      - Portal billing
+      summary: List Billing Plans
+      operationId: listPortalBillingPlans
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingPlanListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/subscription:
+    get:
+      tags:
+      - Portal billing
+      summary: Get Billing Subscription
+      operationId: getPortalBillingSubscription
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - Portal billing
+      summary: Update Billing Subscription
+      operationId: updatePortalBillingSubscription
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSubscriptionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/invoice-preview:
+    get:
+      tags:
+      - Portal billing
+      summary: Get Invoice Preview
+      operationId: getPortalBillingInvoicePreview
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoicePreviewResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/invoices/finalize:
+    post:
+      tags:
+      - Portal billing
+      summary: Post Finalize Invoice
+      operationId: finalizePortalBillingInvoice
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: period
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{3}-(0[1-9]|1[0-2])$
+          title: Period
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinalizedInvoiceResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/invoices:
+    get:
+      tags:
+      - Portal billing
+      summary: Get Invoices
+      operationId: listPortalBillingInvoices
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceListResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/credits:
+    post:
+      tags:
+      - Portal billing
+      summary: Post Issue Credit
+      operationId: issuePortalBillingCredit
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCreditRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAdjustmentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /v1/portal/organizations/{organization_id}/billing/refunds:
+    post:
+      tags:
+      - Portal billing
+      summary: Post Issue Refund
+      operationId: issuePortalBillingRefund
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Organization Id
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Csrf-Token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueRefundRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerAdjustmentResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /v1/portal/organizations/{organization_id}/routing/decisions:
     get:
       tags:
@@ -2357,6 +2636,52 @@ components:
       - event_data
       - created_at
       title: AuditEventResponse
+    BillingPlanListResponse:
+      properties:
+        plans:
+          items:
+            $ref: '#/components/schemas/BillingPlanResponse'
+          type: array
+          title: Plans
+      additionalProperties: false
+      type: object
+      required:
+      - plans
+      title: BillingPlanListResponse
+    BillingPlanResponse:
+      properties:
+        code:
+          type: string
+          title: Code
+        name:
+          type: string
+          title: Name
+        monthly_price_usd:
+          type: string
+          title: Monthly Price Usd
+        included_allowance_usd:
+          type: string
+          title: Included Allowance Usd
+        included_requests:
+          type: integer
+          title: Included Requests
+        overage_markup_rate:
+          type: string
+          title: Overage Markup Rate
+        byok_only:
+          type: boolean
+          title: Byok Only
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - name
+      - monthly_price_usd
+      - included_allowance_usd
+      - included_requests
+      - overage_markup_rate
+      - byok_only
+      title: BillingPlanResponse
     BrowserSessionResponse:
       properties:
         user_id:
@@ -3389,6 +3714,88 @@ components:
       required:
       - confirmation
       title: ExecuteEvaluationRunRequest
+    FinalizedInvoiceResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        period:
+          type: string
+          title: Period
+        plan_code:
+          type: string
+          title: Plan Code
+        status:
+          type: string
+          title: Status
+        base_plan_usd:
+          type: string
+          title: Base Plan Usd
+        included_allowance_usd:
+          type: string
+          title: Included Allowance Usd
+        allowance_used_usd:
+          type: string
+          title: Allowance Used Usd
+        overage_provider_cost_usd:
+          type: string
+          title: Overage Provider Cost Usd
+        overage_markup_usd:
+          type: string
+          title: Overage Markup Usd
+        credits_applied_usd:
+          type: string
+          title: Credits Applied Usd
+        refunds_usd:
+          type: string
+          title: Refunds Usd
+        total_due_usd:
+          type: string
+          title: Total Due Usd
+        currency:
+          type: string
+          title: Currency
+        finalized_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Finalized At
+        lines:
+          items:
+            $ref: '#/components/schemas/InvoiceLineResponse'
+          type: array
+          title: Lines
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - organization_id
+      - client_id
+      - period
+      - plan_code
+      - status
+      - base_plan_usd
+      - included_allowance_usd
+      - allowance_used_usd
+      - overage_provider_cost_usd
+      - overage_markup_usd
+      - credits_applied_usd
+      - refunds_usd
+      - total_due_usd
+      - currency
+      - finalized_at
+      - lines
+      title: FinalizedInvoiceResponse
     FinancialSummaryResponse:
       properties:
         period:
@@ -3736,6 +4143,180 @@ components:
       - role
       - expires_at
       title: InvitationResponse
+    InvoiceLineResponse:
+      properties:
+        ledger_entry_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Ledger Entry Id
+        line_type:
+          type: string
+          title: Line Type
+        description:
+          type: string
+          title: Description
+        amount_usd:
+          type: string
+          title: Amount Usd
+        line_metadata:
+          additionalProperties: true
+          type: object
+          title: Line Metadata
+      additionalProperties: false
+      type: object
+      required:
+      - ledger_entry_id
+      - line_type
+      - description
+      - amount_usd
+      - line_metadata
+      title: InvoiceLineResponse
+    InvoiceListResponse:
+      properties:
+        invoices:
+          items:
+            $ref: '#/components/schemas/FinalizedInvoiceResponse'
+          type: array
+          title: Invoices
+      additionalProperties: false
+      type: object
+      required:
+      - invoices
+      title: InvoiceListResponse
+    InvoicePreviewResponse:
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        client_id:
+          type: string
+          format: uuid
+          title: Client Id
+        period:
+          type: string
+          title: Period
+        plan_code:
+          type: string
+          title: Plan Code
+        base_plan_usd:
+          type: string
+          title: Base Plan Usd
+        included_allowance_usd:
+          type: string
+          title: Included Allowance Usd
+        allowance_used_usd:
+          type: string
+          title: Allowance Used Usd
+        overage_provider_cost_usd:
+          type: string
+          title: Overage Provider Cost Usd
+        overage_markup_usd:
+          type: string
+          title: Overage Markup Usd
+        credits_applied_usd:
+          type: string
+          title: Credits Applied Usd
+        refunds_usd:
+          type: string
+          title: Refunds Usd
+        reconciliation_adjustment_usd:
+          type: string
+          title: Reconciliation Adjustment Usd
+        total_due_usd:
+          type: string
+          title: Total Due Usd
+        monthly_overage_cap_usd:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Monthly Overage Cap Usd
+        overage_cap_exceeded:
+          type: boolean
+          title: Overage Cap Exceeded
+        lines:
+          items:
+            $ref: '#/components/schemas/InvoiceLineResponse'
+          type: array
+          title: Lines
+      additionalProperties: false
+      type: object
+      required:
+      - organization_id
+      - client_id
+      - period
+      - plan_code
+      - base_plan_usd
+      - included_allowance_usd
+      - allowance_used_usd
+      - overage_provider_cost_usd
+      - overage_markup_usd
+      - credits_applied_usd
+      - refunds_usd
+      - reconciliation_adjustment_usd
+      - total_due_usd
+      - monthly_overage_cap_usd
+      - overage_cap_exceeded
+      - lines
+      title: InvoicePreviewResponse
+    IssueCreditRequest:
+      properties:
+        amount_usd:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+          title: Amount Usd
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        idempotency_key:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Idempotency Key
+      additionalProperties: false
+      type: object
+      required:
+      - amount_usd
+      - reason
+      - idempotency_key
+      title: IssueCreditRequest
+    IssueRefundRequest:
+      properties:
+        amount_usd:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: string
+          title: Amount Usd
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Reason
+        idempotency_key:
+          type: string
+          maxLength: 128
+          minLength: 1
+          title: Idempotency Key
+        reference_entry_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Reference Entry Id
+      additionalProperties: false
+      type: object
+      required:
+      - amount_usd
+      - reason
+      - idempotency_key
+      title: IssueRefundRequest
     JsonObjectResponseFormat:
       properties:
         type:
@@ -3789,6 +4370,48 @@ components:
       - type
       - json_schema
       title: JsonSchemaResponseFormat
+    LedgerAdjustmentResponse:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        entry_type:
+          type: string
+          title: Entry Type
+        direction:
+          type: string
+          title: Direction
+        amount_usd:
+          type: string
+          title: Amount Usd
+        currency:
+          type: string
+          title: Currency
+        idempotency_key:
+          type: string
+          title: Idempotency Key
+        external_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: External Reference
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - entry_type
+      - direction
+      - amount_usd
+      - currency
+      - idempotency_key
+      - external_reference
+      - created_at
+      title: LedgerAdjustmentResponse
     LivenessResponse:
       properties:
         status:
@@ -5286,6 +5909,61 @@ components:
       - created_at
       - last_used_at
       title: ServiceAccountSummary
+    SubscriptionResponse:
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+          title: Organization Id
+        plan_code:
+          type: string
+          title: Plan Code
+        plan_name:
+          type: string
+          title: Plan Name
+        status:
+          type: string
+          title: Status
+        monthly_price_usd:
+          type: string
+          title: Monthly Price Usd
+        included_allowance_usd:
+          type: string
+          title: Included Allowance Usd
+        included_requests:
+          type: integer
+          title: Included Requests
+        overage_markup_rate:
+          type: string
+          title: Overage Markup Rate
+        byok_only:
+          type: boolean
+          title: Byok Only
+        monthly_overage_cap_usd:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Monthly Overage Cap Usd
+        billing_email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Billing Email
+      additionalProperties: false
+      type: object
+      required:
+      - organization_id
+      - plan_code
+      - plan_name
+      - status
+      - monthly_price_usd
+      - included_allowance_usd
+      - included_requests
+      - overage_markup_rate
+      - byok_only
+      - monthly_overage_cap_usd
+      - billing_email
+      title: SubscriptionResponse
     TextResponseFormat:
       properties:
         type:
@@ -5390,6 +6068,30 @@ components:
       required:
       - strategy
       title: UpdateRoutingPreferenceRequest
+    UpdateSubscriptionRequest:
+      properties:
+        plan_code:
+          type: string
+          pattern: ^(explorer|starter|team|business)$
+          title: Plan Code
+        monthly_overage_cap_usd:
+          anyOf:
+          - type: number
+            minimum: 0.0
+          - type: string
+          - type: 'null'
+          title: Monthly Overage Cap Usd
+        billing_email:
+          anyOf:
+          - type: string
+            maxLength: 320
+          - type: 'null'
+          title: Billing Email
+      additionalProperties: false
+      type: object
+      required:
+      - plan_code
+      title: UpdateSubscriptionRequest
     UsageSummaryResponse:
       properties:
         period:

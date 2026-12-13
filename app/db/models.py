@@ -838,3 +838,89 @@ class WebhookDelivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     response_status: Mapped[int | None] = mapped_column(Integer)
     last_error: Mapped[str | None] = mapped_column(String(200))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OrganizationBillingSubscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organization_billing_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_org_billing_subscription_org"),
+        CheckConstraint(
+            "plan_code IN ('explorer', 'starter', 'team', 'business')",
+            name="org_billing_subscription_plan_code",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'canceled')",
+            name="org_billing_subscription_status",
+        ),
+        CheckConstraint(
+            "monthly_overage_cap_usd IS NULL OR monthly_overage_cap_usd >= 0",
+            name="org_billing_subscription_non_negative_cap",
+        ),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    plan_code: Mapped[str] = mapped_column(String(32), default="explorer", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False, index=True)
+    monthly_overage_cap_usd: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
+    billing_email: Mapped[str | None] = mapped_column(String(320))
+
+
+class BillingInvoice(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "billing_invoices"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_billing_invoice_idempotency"),
+        UniqueConstraint("organization_id", "period", name="uq_billing_invoice_org_period"),
+        CheckConstraint(
+            "status IN ('draft', 'finalized', 'void')",
+            name="billing_invoice_status",
+        ),
+        CheckConstraint("total_due_usd >= 0", name="billing_invoice_non_negative_total"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    client_id: Mapped[UUID] = mapped_column(
+        ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    period: Mapped[str] = mapped_column(String(7), nullable=False, index=True)
+    plan_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="finalized", nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    base_plan_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    included_allowance_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    allowance_used_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    overage_provider_cost_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    overage_markup_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    credits_applied_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    refunds_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    total_due_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class BillingInvoiceLine(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "billing_invoice_lines"
+    __table_args__ = (
+        CheckConstraint(
+            "line_type IN ('subscription_base', 'allowance_usage', 'overage_charge', "
+            "'credit', 'refund', 'reconciliation_adjustment')",
+            name="billing_invoice_line_type",
+        ),
+    )
+
+    invoice_id: Mapped[UUID] = mapped_column(
+        ForeignKey("billing_invoices.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ledger_entry_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("financial_ledger_entries.id", ondelete="RESTRICT"), index=True
+    )
+    line_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    line_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
