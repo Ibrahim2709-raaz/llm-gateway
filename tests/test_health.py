@@ -55,4 +55,4 @@ def test_openapi_document_is_available(client: TestClient) -> None:
     response = client.get("/openapi.json")
 
     assert response.status_code == 200
-    assert response.json()["info"]["title"] == "LLM Gateway"
+    assert response.json()["info"]["title"] == "InferDispatch"

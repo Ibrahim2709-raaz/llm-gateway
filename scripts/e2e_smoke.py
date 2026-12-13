@@ -267,7 +267,7 @@ def run(
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Validate a running LLM Gateway stack.")
+    parser = argparse.ArgumentParser(description="Validate a running InferDispatch stack.")
     parser.add_argument(
         "--base-url",
         default=os.getenv("GATEWAY_BASE_URL", "http://localhost:8000"),

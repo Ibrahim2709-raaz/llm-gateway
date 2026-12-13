@@ -42,7 +42,7 @@ def smtp_settings(**overrides: Any) -> Settings:
         "portal_public_base_url": "https://gateway.example.com",
         "smtp_host": "smtp.example.com",
         "smtp_from_email": "gateway@example.com",
-        "smtp_from_name": "LLM Gateway",
+        "smtp_from_name": "InferDispatch",
         "smtp_username": "gateway-user",
         "smtp_password": "smtp-secret",
     }

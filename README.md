@@ -1,9 +1,17 @@
-# LLM Gateway
+# InferDispatch
+
+**Send every task to the right model.** InferDispatch is a governed,
+multi-provider AI gateway that routes requests by measured quality, cost,
+latency, availability, and customer policy.
 
 [![CI](https://github.com/Ibrahim2709-raaz/llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Ibrahim2709-raaz/llm-gateway/actions/workflows/ci.yml)
 
-A multi-provider LLM API gateway that routes requests according to cost, latency,
-availability, and task complexity.
+The source repository keeps its historical `llm-gateway` URL for stable links.
+New product-facing packages and commands use the InferDispatch name; documented
+legacy command and metric identifiers remain compatible.
+
+See the [brand and domain guide](docs/branding.md) for naming boundaries and the
+domain activation checklist.
 
 ## Gateway capabilities
 
@@ -69,12 +77,12 @@ inspect the versioned foundation without exposing it through a customer API:
 
 ```bash
 alembic upgrade head
-llm-gateway-routing-foundation seed
-llm-gateway-routing-foundation show
+inferdispatch-routing-foundation seed
+inferdispatch-routing-foundation show
 # Promote a reviewed draft policy:
-llm-gateway-routing-foundation activate candidate-v1 --actor release-bot --reason "gates passed"
+inferdispatch-routing-foundation activate candidate-v1 --actor release-bot --reason "gates passed"
 # Return to a previously active policy:
-llm-gateway-routing-foundation rollback baseline-v1 --actor on-call --reason "rollback"
+inferdispatch-routing-foundation rollback baseline-v1 --actor on-call --reason "rollback"
 ```
 
 The seed is idempotent. It records the released `baseline-v1` policy and creates
@@ -88,8 +96,8 @@ the primary task category, difficulty, confidence, matched safe signals, reason
 codes, and classifier version without calling an LLM or storing the prompt:
 
 ```bash
-llm-gateway-classify "Summarize this Python function and list the key points"
-llm-gateway-classifier-eval --split heldout
+inferdispatch-classify "Summarize this Python function and list the key points"
+inferdispatch-classifier-eval --split heldout
 ```
 
 The classifier passed the initial labeled validation gate and now supplies task
@@ -102,14 +110,14 @@ The evaluation harness can be demonstrated without paid provider credentials:
 
 ```bash
 alembic upgrade head
-llm-gateway-eval seed-smoke
-llm-gateway-eval create --provider mock --model mock-1
-llm-gateway-eval run <RUN_ID>
-llm-gateway-eval show <RUN_ID>
-llm-gateway-eval publish-scores <RUN_ID> --score-version mock-smoke-v1
+inferdispatch-eval seed-smoke
+inferdispatch-eval create --provider mock --model mock-1
+inferdispatch-eval run <RUN_ID>
+inferdispatch-eval show <RUN_ID>
+inferdispatch-eval publish-scores <RUN_ID> --score-version mock-smoke-v1
 ```
 
-Use `llm-gateway-eval resume <RUN_ID>` after an interrupted run. Each completed
+Use `inferdispatch-eval resume <RUN_ID>` after an interrupted run. Each completed
 case is committed independently, so resume skips immutable existing results.
 Publishing scores is allowed only for a fully completed run with no failed cases;
 it creates a draft score version and never activates routing automatically.
@@ -117,11 +125,11 @@ After operator review, activate a sufficiently sampled score version with a
 bounded freshness window:
 
 ```bash
-llm-gateway-eval compare-scores --provider openai --model MODEL \
+inferdispatch-eval compare-scores --provider openai --model MODEL \
   --score-version VERSION
-llm-gateway-eval activate-scores --provider openai --model MODEL \
+inferdispatch-eval activate-scores --provider openai --model MODEL \
   --score-version VERSION --actor release-bot --valid-days 30
-llm-gateway-eval rollback-scores --provider openai --model MODEL \
+inferdispatch-eval rollback-scores --provider openai --model MODEL \
   --score-version PREVIOUS_VERSION --actor on-call
 ```
 
@@ -158,11 +166,14 @@ preferences and explanations, a governed request playground, and immutable
 audit history. Browser sessions, API keys, and one-time action links have
 separate lifecycles, and every customer resource is tenant-scoped.
 
-This is the completed Version 3 minimum viable product. Administrator routing
-controls, streaming, SDKs, bring-your-own-provider keys, commercial billing,
-and production-scale deployment are documented post-MVP increments rather than
-launch claims. See the [Version 3 roadmap](docs/version-3-roadmap.md) for that
-boundary.
+This is the completed Version 3 minimum viable product. The administrator
+control plane now adds reviewed pricing, guarded evaluations, score and policy
+activation, persistent shadow/canary controls, evidence pins, operational
+summaries, and an emergency baseline rollback available from both the portal
+and CLI. Streaming, typed SDKs, signed webhooks, and bring-your-own-provider
+governance are now implemented. Commercial billing and production-scale
+deployment remain documented later increments rather than launch claims. See
+the [Version 3 roadmap](docs/version-3-roadmap.md) for that boundary.
 
 ## Project documentation
 
@@ -170,11 +181,15 @@ boundary.
 - [MVP architecture](docs/architecture.md)
 - [API contract and examples](docs/api-contract.md)
 - [OpenAPI 3.1 specification](docs/openapi.yaml)
+- [OpenAI client migration guide](docs/openai-migration.md)
+- [Typed Python SDK](sdks/python)
+- [Typed TypeScript SDK](sdks/typescript)
 - [Production deployment and rollback guide](docs/deployment.md)
 - [Intelligent model routing roadmap](docs/intelligent-routing-roadmap.md)
 - [Intelligent routing operations and rollback](docs/intelligent-routing-operations.md)
 - [Version 3 product platform roadmap](docs/version-3-roadmap.md)
 - [Version 3 portal design system](docs/portal-design-system.md)
+- [Professor project brief and demo talk track](docs/professor-project-brief.md)
 
 ## Run locally
 
@@ -198,7 +213,7 @@ Open:
 Try the mock completion endpoint:
 
 ```bash
-llm-gateway-create-key --client-name demo
+inferdispatch-create-key --client-name demo
 
 curl http://localhost:8000/v1/chat/completions \
   -H "Authorization: Bearer <the-key-printed-above>" \
@@ -272,14 +287,16 @@ retry and fallback path, usage accounting, and observability as the public chat
 API. The browser authenticates with its HTTP-only portal session and never
 receives an organization gateway key. Results show actual token usage,
 estimated provider cost, cache status, route reasons, and provider attempts.
-The current playground deliberately supports non-streaming text completions,
-matching the gateway's current API contract.
+The current playground deliberately remains non-streaming. The public gateway
+contract also supports JSON, JSON Schema, and function-tool declarations; the
+playground UI will expose those controls with the later streaming work.
 
 Organization owners can review the portal audit feed at
 `/v1/portal/organizations/{id}/audit-events`. Audit metadata is filtered by
 organization and rejects sensitive fields; PostgreSQL now also blocks every
 `UPDATE` or `DELETE` against the audit table so append-only history is enforced
-below the application layer.
+below the application layer. The `/export.csv` route provides a tenant-scoped,
+portable export without prompt or credential data.
 
 For local development, `PORTAL_ACTION_TOKEN_DELIVERY=response` returns the
 one-time email verification token from registration so the flow can be tested
@@ -305,6 +322,51 @@ remaining, and reset headers; rejected requests return `429` and `Retry-After`.
 The gateway fails closed with `503 rate_limit_unavailable` if Redis cannot make
 a safe rate-limit decision.
 
+Chat clients can safely retry a request with `Idempotency-Key`. Identical
+completed retries reuse the original result without a second provider call,
+usage charge, or budget settlement. Conflicting keys and concurrent attempts
+fail closed, and raw keys or prompts are never stored in the idempotency index.
+Configure completed and processing retention with `IDEMPOTENCY_TTL_SECONDS`
+and `IDEMPOTENCY_PROCESSING_TTL_SECONDS`.
+
+Organization owners can create signed HTTPS webhook endpoints at
+`/v1/portal/organizations/{id}/webhooks` for budget, provider-health,
+evaluation, and rollout events. The signing secret is returned only on creation
+or rotation. Each canonical JSON delivery includes a stable event ID,
+`X-Gateway-Timestamp`, and `X-Gateway-Signature: v1=<HMAC-SHA256>`. Receivers
+should reject timestamps older than five minutes and deduplicate the event ID.
+Transient network errors, `408`, `429`, and `5xx` responses retry with bounded
+exponential backoff; permanent `4xx` responses fail immediately. Run
+`inferdispatch-dispatch-webhooks` from a scheduler or worker to process the durable
+outbox. Delivery attempts and status are visible from the endpoint's
+`/deliveries` route.
+
+Webhook and bring-your-own-provider secrets use versioned AES-256-GCM
+envelope encryption. Production requires `SECRET_ENCRYPTION_KEYS` as a
+comma-separated `version:base64-key` key ring and
+`SECRET_ENCRYPTION_ACTIVE_VERSION`. Keep old versions configured while records
+are rotated; a database backup without the external key ring cannot decrypt
+stored secrets.
+
+Organization owners manage OpenAI and Anthropic credentials and routing policy
+under `/v1/portal/organizations/{id}/governance`. Stored keys are never returned,
+connection tests expose only `passed` or `failed`, and rotation is isolated by
+organization and credential ID. Policy can restrict providers, models,
+deployment regions, and measured quality, select platform-only,
+customer-preferred, or customer-only credentials, and set metadata retention.
+Prompt retention remains hard-disabled. Both routing engines enforce the
+effective policy; usage labels platform-owned and customer-owned provider calls.
+
+Every settled request also writes separate immutable `provider_cost` and
+`allowance_debit` ledger entries with replay-safe idempotency keys. The portal's
+Usage & cost page shows provider estimates, allowance consumption, future
+customer charges, and provider-statement reconciliation as separate numbers.
+Operators can import a statement variance with
+`inferdispatch-reconcile-provider`; importing the same provider/reference twice
+returns the original entry instead of double-counting it. Customer charging and
+payment processing remain deliberately disabled until plans and invoice rules
+are implemented.
+
 Retryable provider failures open the provider/model circuit after five
 consecutive failures by default. Configure the threshold and cooldown with
 `PROVIDER_CIRCUIT_BREAKER_FAILURE_THRESHOLD` and
@@ -316,7 +378,8 @@ multi-replica deployment isolates failures independently in each replica.
 Request bodies are limited to 1 MiB by default; change the ceiling with
 `MAX_REQUEST_BODY_BYTES`. Configure `TRUSTED_HOSTS` as a comma-separated list.
 Development permits `*`, while production refuses to start with a wildcard or
-the development API-key pepper. Production also disables `/docs`, `/redoc`, and
+the development API-key pepper or without an explicit encryption key ring.
+Production also disables `/docs`, `/redoc`, and
 `/openapi.json`, and adds HSTS alongside no-sniff, frame, referrer, permissions,
 and no-store response headers.
 
@@ -342,8 +405,11 @@ model and pricing defaults follow the
 [official OpenAI model documentation](https://developers.openai.com/api/docs/models/gpt-5.6-terra)
 and remain configurable through environment variables.
 
-Until structured tool calling is implemented, incoming `tool` messages are
-sent to OpenAI as clearly labelled user text.
+Structured-output and function-tool declarations are translated to the native
+Responses API, and returned function calls are normalized to the standard
+chat-completions `tool_calls` shape. Legacy incoming `tool` messages are still
+sent as clearly labelled user text until the full multi-turn tool transcript
+contract lands with the remaining Milestone 4 compatibility work.
 
 ### Enable Anthropic
 
@@ -363,9 +429,12 @@ configurable through environment variables. These defaults follow Anthropic's
 retries are disabled so the gateway's retry, circuit-breaker, and fallback
 layers remain authoritative.
 
-System messages are combined into Anthropic's top-level system instruction,
-and tool-result messages are sent as clearly labelled user text until native
-tool calling is implemented. The adapter omits `temperature` because current
+System messages are combined into Anthropic's top-level system instruction.
+Structured-output schemas and function declarations use Anthropic's native
+output and tool contracts, while returned tool-use blocks are normalized to
+chat-completions `tool_calls`. Legacy incoming tool-result messages remain
+clearly labelled user text until the full multi-turn transcript contract lands.
+The adapter omits `temperature` because current
 Claude models reject non-default sampling parameters; explicit assistant
 prefills are rejected as unsupported instead of being silently changed.
 
@@ -402,6 +471,21 @@ Set `LOCAL_INPUT_COST_PER_MILLION_USD` and
 for allocated infrastructure cost. Electricity and hardware depreciation are
 not estimated automatically.
 
+Context-window values are optional operator metadata configured with
+`OPENAI_CONTEXT_WINDOW_TOKENS`, `ANTHROPIC_CONTEXT_WINDOW_TOKENS`, and
+`LOCAL_CONTEXT_WINDOW_TOKENS`. When omitted, the admin catalog reports them as
+undeclared. This avoids silently relying on model specifications that can
+change over time.
+
+Platform operators can manage evaluation evidence from the portal without
+database access. A preflight calculates the dataset size and maximum configured
+token cost without calling a provider. Creating a pending run pins that estimate
+and an approved ceiling; execution is a separate confirmed action and is blocked
+if the current estimate has risen above the ceiling. Completed, failure-free
+runs can publish immutable draft score versions. The portal compares those
+scores with the active baseline before an audited activation or rollback, and
+never returns stored prompts or model outputs through the operator APIs.
+
 With `model: "auto"`, the router classifies the request as simple, medium, or
 complex, filters enabled OpenAI, Anthropic, and local candidates by provider
 allowlist, capability, and `max_cost_usd`, then applies the requested
@@ -427,7 +511,7 @@ Configure a monthly customer budget using the client ID printed by the key
 creation command:
 
 ```bash
-llm-gateway-set-budget \
+inferdispatch-set-budget \
   --client-id <client-uuid> \
   --period 2026-10 \
   --limit-usd 25
@@ -448,6 +532,22 @@ mypy app
 pytest --cov=app
 ```
 
+Platform operators can inspect and change the effective intelligent-routing
+rollout without editing environment variables. Shadow and live modes require
+explicit policy and score pins. The emergency command is intentionally kept
+outside the web application so incident rollback remains available if the
+portal is unhealthy:
+
+```bash
+inferdispatch-routing-foundation rollout-show
+inferdispatch-routing-foundation rollout-set \
+  --mode live --canary-percent 5 \
+  --policy-version policy-v2 --score-version scores-v2 \
+  --actor release-operator --reason "validated canary"
+inferdispatch-routing-foundation emergency-baseline \
+  --actor incident-commander --reason "provider incident"
+```
+
 The same checks run automatically in the repository's
 [GitHub Actions workflow](.github/workflows/ci.yml), followed by a clean Docker
 image build. The workflow has read-only repository permissions and cancels
@@ -462,7 +562,7 @@ docker compose up --build
 The Compose stack starts the gateway, PostgreSQL, Redis, Prometheus, and
 Grafana. The gateway waits for both required data services to become healthy,
 applies Alembic migrations, and then starts FastAPI. Prometheus is available at
-<http://localhost:9090>; the provisioned **LLM Gateway Overview** dashboard is
+<http://localhost:9090>; the provisioned **InferDispatch Overview** dashboard is
 available in Grafana at <http://localhost:3000>. Anonymous access is enabled
 for this local development stack only.
 
@@ -484,7 +584,7 @@ With the stack running, create a dedicated test key and pass it to the
 dependency-free smoke-test script:
 
 ```bash
-docker compose exec gateway llm-gateway-create-key --client-name smoke-test
+docker compose exec gateway inferdispatch-create-key --client-name smoke-test
 python scripts/e2e_smoke.py --api-key <the-key-printed-above>
 ```
 
@@ -508,13 +608,13 @@ With the full Compose stack running, create a client key inside the gateway
 container:
 
 ```bash
-docker compose exec gateway llm-gateway-create-key --client-name demo
+docker compose exec gateway inferdispatch-create-key --client-name demo
 ```
 
 Use the printed client ID to set a budget:
 
 ```bash
-docker compose exec gateway llm-gateway-set-budget \
+docker compose exec gateway inferdispatch-set-budget \
   --client-id <client-uuid> --period 2026-10 --limit-usd 25
 ```
 

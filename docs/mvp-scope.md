@@ -2,7 +2,7 @@
 
 ## Product statement
 
-The LLM Gateway gives an application one stable API for accessing several LLM
+InferDispatch gives an application one stable API for accessing several LLM
 providers. It authenticates callers, controls traffic and spending, chooses an
 eligible model, survives temporary provider failures, and records enough data to
 explain the result and operate the service.

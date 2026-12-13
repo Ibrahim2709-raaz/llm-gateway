@@ -13,13 +13,14 @@ from app.providers.base import (
     ProviderRequestError,
     ProviderResult,
     ProviderTimeoutError,
+    ProviderToolCall,
     ProviderUnavailableError,
 )
 from app.routing.repository import (
     DatabaseRoutingEvidenceRepository,
     RoutingEvidenceSnapshot,
 )
-from app.routing.rollout import IntelligentRoutingRollout
+from app.routing.rollout import IntelligentRoutingRollout, RoutingRuntimeConfiguration
 from app.schemas.chat import ChatCompletionRequest, ChatMessage, RoutingOptions
 from app.services.chat import ChatCompletionService
 
@@ -60,6 +61,34 @@ class FailingProvider:
 
     async def complete(self, request: ChatCompletionRequest) -> ProviderResult:
         raise self.error
+
+
+class ToolProvider:
+    name = "tools"
+    model = "tools-1"
+    routing_profile = ModelRoutingProfile(
+        input_cost_per_million_usd=Decimal("1"),
+        output_cost_per_million_usd=Decimal("2"),
+        estimated_latency_ms=100,
+        quality_score=0.8,
+        capabilities=frozenset({"text_generation", "tool_use"}),
+    )
+
+    async def complete(self, request: ChatCompletionRequest) -> ProviderResult:
+        return ProviderResult(
+            content=None,
+            model=self.model,
+            prompt_tokens=10,
+            completion_tokens=5,
+            finish_reason="tool_calls",
+            tool_calls=(
+                ProviderToolCall(
+                    id="call_weather",
+                    name="lookup_weather",
+                    arguments='{"city":"Paris"}',
+                ),
+            ),
+        )
 
 
 class ShadowProvider:
@@ -108,6 +137,35 @@ async def test_service_selects_explicit_model_and_reports_cost() -> None:
     assert result.gateway.routing_strategy == "explicit"
     assert result.gateway.task_complexity == "simple"
     assert result.gateway.estimated_cost_usd > 0
+
+
+@pytest.mark.anyio
+async def test_service_returns_openai_compatible_function_tool_call() -> None:
+    provider = ToolProvider()
+    service = ChatCompletionService((provider,))
+    request = ChatCompletionRequest.model_validate(
+        {
+            "model": provider.model,
+            "messages": [{"role": "user", "content": "Weather in Paris?"}],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "lookup_weather",
+                        "parameters": {"type": "object"},
+                    },
+                }
+            ],
+            "tool_choice": "required",
+        }
+    )
+
+    result = await service.create(request, uuid4(), uuid4())
+
+    assert result.choices[0].finish_reason == "tool_calls"
+    assert result.choices[0].message.content is None
+    assert result.choices[0].message.tool_calls is not None
+    assert result.choices[0].message.tool_calls[0].function.name == "lookup_weather"
 
 
 @pytest.mark.anyio
@@ -253,8 +311,9 @@ async def test_intelligent_routing_fails_closed_when_evidence_versions_do_not_ma
 
 
 @pytest.mark.anyio
-async def test_intelligent_routing_canary_exclusion_uses_baseline_without_loading_evidence(
-) -> None:
+async def test_intelligent_routing_canary_exclusion_uses_baseline_without_loading_evidence() -> (
+    None
+):
     provider = SuccessfulProvider()
     repository = AsyncMock(spec=DatabaseRoutingEvidenceRepository)
     metrics = Mock()
@@ -272,6 +331,31 @@ async def test_intelligent_routing_canary_exclusion_uses_baseline_without_loadin
     assert result.gateway.routing_policy_version == "baseline-v1"
     repository.load_active.assert_not_awaited()
     metrics.record_intelligent_route.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_database_control_can_emergency_disable_static_live_routing() -> None:
+    provider = SuccessfulProvider()
+    repository = AsyncMock(spec=DatabaseRoutingEvidenceRepository)
+    control = AsyncMock()
+    control.load.return_value = RoutingRuntimeConfiguration(
+        mode="baseline",
+        rollout=IntelligentRoutingRollout(percentage=0),
+        source="database",
+        version=4,
+    )
+    service = ChatCompletionService(
+        (provider,),
+        intelligent_routing_enabled=True,
+        evidence_repository=repository,
+        routing_control_resolver=control,
+    )
+
+    result = await service.create(make_request(), uuid4(), uuid4())
+
+    assert result.gateway.routing_policy_version == "baseline-v1"
+    repository.load_active.assert_not_awaited()
+    control.load.assert_awaited_once()
 
 
 @pytest.mark.anyio
@@ -384,6 +468,8 @@ async def test_service_reserves_and_settles_durable_usage() -> None:
         output_tokens=5,
         actual_cost_usd=Decimal("0.25"),
         latency_ms=123,
+        credential_source="platform",
+        provider_account_id=None,
     )
     tracker.fail.assert_not_awaited()
     metrics.record_provider_attempt.assert_called_once_with("successful", "successful-1", "success")

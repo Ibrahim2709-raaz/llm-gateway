@@ -59,6 +59,7 @@ def test_production_disables_api_docs_and_enables_hsts(
         _env_file=None,
         app_env="production",
         gateway_api_key_pepper="a-long-production-secret",
+        secret_encryption_keys="v1:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         trusted_hosts="api.example.com",
         portal_action_token_delivery="disabled",
     )
@@ -71,8 +72,7 @@ def test_production_disables_api_docs_and_enables_hsts(
     assert docs_response.status_code == 404
     assert openapi_response.status_code == 404
     assert (
-        docs_response.headers["strict-transport-security"]
-        == "max-age=31536000; includeSubDomains"
+        docs_response.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
     )
 
 

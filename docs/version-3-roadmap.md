@@ -27,10 +27,14 @@ immutable audit history without using an operator CLI.
 Two roadmap items remain intentionally outside the MVP. The responsive portal
 uses dependency-free HTML, CSS, and JavaScript served by FastAPI instead of a
 separate React deployment, reducing the launch attack surface and operational
-footprint. Server-sent streaming remains in Milestone 4 because cancellation
-and exact usage settlement require a gateway-wide protocol change; the MVP
-playground follows the current non-streaming API contract. Milestones 3 through
-7 remain post-MVP product increments.
+footprint. The portal playground remains deliberately simple while the public
+API now supports cancellation-aware SSE delivery with final usage metadata.
+Milestones 3 through 5 are complete. The administrator control plane, developer
+contract, SDKs, streaming, durable signed webhooks, encrypted organization
+provider credentials, governance constraints, secret-free connection tests,
+credential-source accounting, and audit export are implemented and tested.
+Milestones 6 and 7 remain product increments; Milestone 6 begins with an
+immutable financial ledger before any payment-provider integration.
 
 ## Product principles
 
@@ -96,6 +100,12 @@ semantic status colors.
 
 ## Milestone 3: Administrator routing control plane
 
+Status: complete. The model catalog, independently reviewed pricing proposals,
+privacy-safe evaluation inspection, cost-capped run launch, draft score
+publication and comparison, score and policy activation or rollback,
+persistent shadow/canary controls, evidence pins, emergency baseline rollback,
+and the consolidated operational summary are implemented.
+
 ### Work
 
 - Add a model catalog with provider, model, price, context, capability, and
@@ -114,6 +124,26 @@ semantic status colors.
 - The emergency baseline rollback remains available even if the web UI fails.
 
 ## Milestone 4: Developer experience and API completeness
+
+Status: complete. The versioned request contract accepts text, JSON,
+JSON Schema, and function-tool declarations; both baseline and evidence-driven
+routers require matching provider and score capabilities before execution.
+OpenAI, Anthropic, and local OpenAI-compatible adapters translate the supported
+contracts and normalize function calls in responses. Customer-scoped
+idempotency keys now make completed chat retries replay-safe without repeating
+provider calls, usage, or budget settlement. Streaming requests use real SSE
+framing with a final exact-usage event and disconnect detection; the provider
+result is settled before delivery so cancellation cannot leak a reservation.
+Organization webhook endpoints now encrypt signing secrets with a versioned
+AES-GCM key ring, expose those secrets only on creation or rotation, and record
+bounded retry outcomes. Rollout and evaluation-completion changes enqueue
+privacy-safe events transactionally.
+Typed synchronous and asynchronous Python clients and a strict TypeScript
+client now cover normal completions, idempotent retries, SSE iteration, errors,
+and cancellation signals. A basic OpenAI chat client migrates by changing its
+API key and base URL, while first-party SDKs expose the gateway-specific routing
+and cost contract. The checked-in OpenAPI 3.1 reference is generated from the
+running FastAPI application and a drift test requires it to remain current.
 
 ### Work
 
@@ -134,6 +164,15 @@ semantic status colors.
 
 ## Milestone 5: Bring-your-own-provider keys and governance
 
+Status: complete. Organization-owned OpenAI and Anthropic keys are encrypted
+with tenant- and record-bound AES-GCM context, rotated independently, never
+returned, and used through request-scoped clients. Organizations choose
+platform-only, customer-preferred, or customer-only credentials. Provider,
+model, region, and quality constraints apply to both routing engines; usage
+records retain credential ownership separately. Prompt retention remains
+disabled, metadata retention is configurable, connection tests expose only a
+sanitized result, and audit events are exportable as tenant-scoped CSV.
+
 ### Work
 
 - Let organizations connect their own provider accounts using encrypted secrets.
@@ -152,6 +191,15 @@ semantic status colors.
 - Policy tests prove that disallowed providers and regions cannot be selected.
 
 ## Milestone 6: Billing and financial controls
+
+Status: foundation complete. Settled usage creates distinct immutable provider
+cost and allowance-debit entries transactionally. Deterministic idempotency
+keys make settlement and provider-statement reconciliation replay-safe. The
+customer portal exposes a financial preview that keeps provider cost, allowance,
+future customer charge, credits, refunds, and reconciliation differences
+separate. No customer charge or payment integration is active. Plans, included
+usage, overages, invoice generation, refunds, disputes, and payment-provider
+work remain before this milestone is complete.
 
 ### Work
 

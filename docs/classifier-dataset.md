@@ -27,5 +27,5 @@ but are not promotion gates in this first dataset version.
 Run the evaluation with:
 
 ```bash
-llm-gateway-classifier-eval --split heldout
+inferdispatch-classifier-eval --split heldout
 ```

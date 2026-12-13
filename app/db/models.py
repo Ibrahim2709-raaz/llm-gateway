@@ -31,11 +31,13 @@ from app.identity.roles import (
     USER_ACTION_TOKEN_PURPOSES,
     USER_STATUSES,
 )
+from app.platform.taxonomy import PRICING_PROPOSAL_STATUSES
 from app.routing.taxonomy import (
     COLD_START_MODES,
     EVALUATION_CASE_OUTCOMES,
     EVALUATION_RUN_STATUSES,
     POLICY_ACTIVATION_ACTIONS,
+    ROUTING_ROLLOUT_MODES,
     TASK_CATEGORIES,
     TASK_DIFFICULTIES,
     VERSION_STATUSES,
@@ -156,9 +158,7 @@ class UserActionToken(UUIDPrimaryKeyMixin, Base):
 class OrganizationMembership(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "organization_memberships"
     __table_args__ = (
-        UniqueConstraint(
-            "organization_id", "user_id", name="uq_organization_membership_user"
-        ),
+        UniqueConstraint("organization_id", "user_id", name="uq_organization_membership_user"),
         CheckConstraint(
             f"role IN ({_sql_values(ORGANIZATION_ROLES)})",
             name="organization_membership_role",
@@ -247,6 +247,65 @@ class OrganizationRoutingPreference(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class OrganizationProviderCredential(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organization_provider_credentials"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "provider", "label", name="uq_organization_provider_credential"
+        ),
+        CheckConstraint("provider IN ('openai', 'anthropic')", name="provider_credential_provider"),
+        CheckConstraint("status IN ('active', 'disabled')", name="provider_credential_status"),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    encrypted_api_key: Mapped[str] = mapped_column(String(2_048), nullable=False)
+    encryption_key_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False, index=True)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_status: Mapped[str | None] = mapped_column(String(32))
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class OrganizationGovernancePolicy(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "organization_governance_policies"
+    __table_args__ = (
+        UniqueConstraint("organization_id", name="uq_organization_governance_policy"),
+        CheckConstraint("minimum_quality >= 0 AND minimum_quality <= 1", name="governance_quality"),
+        CheckConstraint(
+            "metadata_retention_days >= 1 AND metadata_retention_days <= 3650",
+            name="governance_retention",
+        ),
+        CheckConstraint(
+            "credential_mode IN ('platform_only', 'customer_preferred', 'customer_only')",
+            name="governance_credential_mode",
+        ),
+    )
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    allowed_providers: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_models: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    allowed_regions: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    minimum_quality: Mapped[Decimal] = mapped_column(
+        Numeric(4, 3), default=Decimal("0"), nullable=False
+    )
+    metadata_retention_days: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    prompt_retention_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
+    credential_mode: Mapped[str] = mapped_column(
+        String(32), default="platform_only", nullable=False
+    )
+    updated_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
 class AuditEvent(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "audit_events"
     __table_args__ = (
@@ -294,6 +353,52 @@ class ProviderConfig(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
 
+class ProviderPricingProposal(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "provider_pricing_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            f"status IN ({_sql_values(PRICING_PROPOSAL_STATUSES)})",
+            name="provider_pricing_proposal_status",
+        ),
+        CheckConstraint(
+            "input_cost_per_million >= 0 AND output_cost_per_million >= 0",
+            name="provider_pricing_proposal_non_negative_cost",
+        ),
+        CheckConstraint(
+            "reviewed_by_user_id IS NULL OR proposed_by_user_id <> reviewed_by_user_id",
+            name="provider_pricing_proposal_distinct_reviewer",
+        ),
+        CheckConstraint(
+            "(status = 'pending' AND reviewed_by_user_id IS NULL AND reviewed_at IS NULL) OR "
+            "(status IN ('approved', 'rejected') AND reviewed_by_user_id IS NOT NULL "
+            "AND reviewed_at IS NOT NULL)",
+            name="provider_pricing_proposal_review_state",
+        ),
+        Index(
+            "ix_provider_pricing_proposals_model_created",
+            "provider",
+            "model",
+            "created_at",
+        ),
+    )
+
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    model: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    input_cost_per_million: Mapped[Decimal] = mapped_column(Numeric(14, 6), nullable=False)
+    output_cost_per_million: Mapped[Decimal] = mapped_column(Numeric(14, 6), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2_048), nullable=False)
+    rationale: Mapped[str] = mapped_column(String(1_000), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
+    proposed_by_user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    reviewed_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    review_note: Mapped[str | None] = mapped_column(String(1_000))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class BudgetLimit(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "budget_limits"
     __table_args__ = (UniqueConstraint("client_id", "period", name="uq_client_budget_period"),)
@@ -317,6 +422,10 @@ class UsageRecord(UUIDPrimaryKeyMixin, Base):
     provider_config_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("provider_configs.id", ondelete="SET NULL")
     )
+    provider_account_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("organization_provider_credentials.id", ondelete="SET NULL"), index=True
+    )
+    credential_source: Mapped[str] = mapped_column(String(32), default="platform", nullable=False)
     provider: Mapped[str | None] = mapped_column(String(64))
     model: Mapped[str | None] = mapped_column(String(128))
     input_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -326,6 +435,38 @@ class UsageRecord(UUIDPrimaryKeyMixin, Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
+    )
+
+
+class FinancialLedgerEntry(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "financial_ledger_entries"
+    __table_args__ = (
+        CheckConstraint(
+            "entry_type IN ('provider_cost', 'allowance_debit', 'customer_charge', "
+            "'credit', 'refund', 'reconciliation_adjustment')",
+            name="financial_ledger_entry_type",
+        ),
+        CheckConstraint("direction IN ('debit', 'credit')", name="financial_ledger_direction"),
+        CheckConstraint("amount_usd >= 0", name="financial_ledger_non_negative_amount"),
+        Index("ix_financial_ledger_client_created", "client_id", "created_at"),
+    )
+
+    client_id: Mapped[UUID] = mapped_column(
+        ForeignKey("clients.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    usage_record_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("usage_records.id", ondelete="RESTRICT"), index=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    entry_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    direction: Mapped[str] = mapped_column(String(16), nullable=False)
+    amount_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    external_reference: Mapped[str | None] = mapped_column(String(255), index=True)
+    entry_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
 
 
@@ -434,9 +575,7 @@ class EvaluationCaseResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     prompt_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completion_tokens: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    cost_usd: Mapped[Decimal] = mapped_column(
-        Numeric(18, 8), default=Decimal("0"), nullable=False
-    )
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(18, 8), default=Decimal("0"), nullable=False)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(64))
 
@@ -575,6 +714,51 @@ class RoutingPolicyActivation(UUIDPrimaryKeyMixin, Base):
     )
 
 
+class RoutingRolloutConfiguration(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "routing_rollout_configurations"
+    __table_args__ = (
+        UniqueConstraint("name", name="uq_routing_rollout_configuration_name"),
+        CheckConstraint(
+            f"mode IN ({_sql_values(ROUTING_ROLLOUT_MODES)})",
+            name="routing_rollout_configuration_mode",
+        ),
+        CheckConstraint(
+            "canary_percent >= 0 AND canary_percent <= 100",
+            name="routing_rollout_configuration_canary_range",
+        ),
+        CheckConstraint("version > 0", name="routing_rollout_configuration_version"),
+    )
+
+    name: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
+    mode: Mapped[str] = mapped_column(String(32), nullable=False, default="baseline")
+    canary_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    customer_allowlist: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    required_policy_version: Mapped[str | None] = mapped_column(String(64))
+    required_score_version: Mapped[str | None] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    updated_by_actor: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class RoutingRolloutChange(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "routing_rollout_changes"
+
+    configuration_id: Mapped[UUID] = mapped_column(
+        ForeignKey("routing_rollout_configurations.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    actor: Mapped[str] = mapped_column(String(200), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    previous_configuration: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    new_configuration: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+
 class RoutingDecisionSnapshot(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "routing_decision_snapshots"
     __table_args__ = (
@@ -612,3 +796,45 @@ class RoutingDecisionSnapshot(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
+
+
+class WebhookEndpoint(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "webhook_endpoints"
+    __table_args__ = (UniqueConstraint("organization_id", "url", name="uq_webhook_endpoint_url"),)
+
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    url: Mapped[str] = mapped_column(String(2_048), nullable=False)
+    event_types: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    encrypted_signing_secret: Mapped[str] = mapped_column(String(2_048), nullable=False)
+    encryption_key_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False, index=True)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class WebhookDelivery(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "webhook_deliveries"
+    __table_args__ = (
+        UniqueConstraint("endpoint_id", "event_id", name="uq_webhook_delivery_event"),
+        CheckConstraint(
+            "status IN ('pending', 'delivered', 'retrying', 'failed')",
+            name="webhook_delivery_status",
+        ),
+        Index("ix_webhook_delivery_due", "status", "next_attempt_at"),
+    )
+
+    endpoint_id: Mapped[UUID] = mapped_column(
+        ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_id: Mapped[UUID] = mapped_column(nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    response_status: Mapped[int | None] = mapped_column(Integer)
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

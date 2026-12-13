@@ -155,6 +155,7 @@ def test_production_accepts_a_custom_api_key_pepper() -> None:
         _env_file=None,
         app_env="production",
         gateway_api_key_pepper="a-long-production-secret",
+        secret_encryption_keys="v1:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         trusted_hosts="api.example.com,gateway",
         portal_action_token_delivery="disabled",
     )
@@ -212,6 +213,7 @@ def test_production_smtp_requires_public_https_url() -> None:
         "_env_file": None,
         "app_env": "production",
         "gateway_api_key_pepper": "a-long-production-secret",
+        "secret_encryption_keys": "v1:eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=",
         "trusted_hosts": "api.example.com",
         "portal_action_token_delivery": "smtp",
         "smtp_host": "smtp.example.com",

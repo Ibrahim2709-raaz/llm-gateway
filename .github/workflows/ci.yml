@@ -28,6 +28,13 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: sdks/typescript/package-lock.json
+
       - name: Install project
         run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
 
@@ -35,7 +42,15 @@ jobs:
         run: ruff check .
 
       - name: Type-check
-        run: mypy app
+        run: mypy app sdks/python/llm_gateway sdks/python/inferdispatch
+
+      - name: Install TypeScript SDK dependencies
+        working-directory: sdks/typescript
+        run: npm ci
+
+      - name: Validate TypeScript SDK
+        working-directory: sdks/typescript
+        run: npm run typecheck && npm test
 
       - name: Test
         env:
@@ -66,7 +81,7 @@ jobs:
         with:
           context: .
           push: false
-          tags: llm-gateway:ci
+          tags: inferdispatch:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -76,7 +91,7 @@ jobs:
     timeout-minutes: 20
     needs: quality
     env:
-      COMPOSE_PROJECT_NAME: llm-gateway-ci-${{ github.run_id }}
+      COMPOSE_PROJECT_NAME: inferdispatch-ci-${{ github.run_id }}
 
     steps:
       - name: Check out repository
@@ -93,7 +108,8 @@ jobs:
       - name: Create smoke-test clients and exercise API
         shell: bash
         run: |
-          primary_output="$(docker compose exec -T gateway llm-gateway-create-key --client-name ci-primary)"
+          primary_output="$(docker compose exec -T gateway inferdispatch-create-key --client-name ci-primary)"
+          # Exercise one legacy alias until a separately announced breaking release.
           secondary_output="$(docker compose exec -T gateway llm-gateway-create-key --client-name ci-secondary)"
           primary_key="$(printf '%s\n' "$primary_output" | tail -n 1 | tr -d '\r')"
           secondary_key="$(printf '%s\n' "$secondary_output" | tail -n 1 | tr -d '\r')"
@@ -107,7 +123,7 @@ jobs:
           echo "::add-mask::$secondary_key"
 
           period="$(date -u +%Y-%m)"
-          docker compose exec -T gateway llm-gateway-set-budget \
+          docker compose exec -T gateway inferdispatch-set-budget \
             --client-id "$primary_client_id" --period "$period" --limit-usd 1.25
           docker compose exec -T gateway llm-gateway-set-budget \
             --client-id "$secondary_client_id" --period "$period" --limit-usd 2.50

@@ -7,6 +7,11 @@ const state = {
   period: new Date().toISOString().slice(0, 7),
   usage: null,
   preference: "balanced",
+  adminModels: [],
+  adminEvaluationDatasets: [],
+  adminEvaluationModels: [],
+  adminRoutingPolicies: [],
+  adminRoutingRollout: null,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -100,12 +105,17 @@ function renderOrganizationSwitcher() {
 function applyRoleVisibility() {
   const isOwner = state.organization?.role === "owner";
   const canDevelop = ["owner", "developer"].includes(state.organization?.role);
-  $$(".owner-only").forEach((element) => element.classList.toggle("hidden", !isOwner));
-  $$(".developer-only").forEach((element) => element.classList.toggle("hidden", !canDevelop));
+  const isPlatformOperator = state.account?.platform_role === "platform_operator";
+  $$(".owner-only:not([data-page])").forEach((element) => element.classList.toggle("hidden", !isOwner));
+  $$(".developer-only:not([data-page])").forEach((element) => element.classList.toggle("hidden", !canDevelop));
+  $$(".platform-only:not([data-page])").forEach((element) => element.classList.toggle("hidden", !isPlatformOperator));
   $('[data-view="audit"]').classList.toggle("hidden", !isOwner);
   if (!isOwner && $('[data-page="audit"]:not(.hidden)')) showPage("overview");
   if (!isOwner && $('[data-page="service-accounts"]:not(.hidden)')) showPage("overview");
+  if (!isOwner && $('[data-page="governance"]:not(.hidden)')) showPage("overview");
   if (!canDevelop && $('[data-page="playground"]:not(.hidden)')) showPage("overview");
+  if (!isPlatformOperator && $('[data-page="admin-models"]:not(.hidden)')) showPage("overview");
+  if (!isPlatformOperator && $('[data-page="admin-evaluations"]:not(.hidden)')) showPage("overview");
 }
 
 async function loadAccount() {
@@ -125,14 +135,23 @@ async function loadAccount() {
 async function loadOverview() {
   if (!state.organization) return;
   const organizationId = state.organization.id;
-  const [usage, preference] = await Promise.all([
+  const [usage, preference, financials] = await Promise.all([
     api(`/v1/portal/organizations/${organizationId}/usage?period=${state.period}`),
     api(`/v1/portal/organizations/${organizationId}/routing/preference`),
+    api(`/v1/portal/organizations/${organizationId}/billing/preview?period=${state.period}`),
   ]);
   state.usage = usage;
   state.preference = preference.strategy;
   renderUsage(usage);
+  renderFinancials(financials);
   renderPreference(preference.strategy);
+}
+
+function renderFinancials(financials) {
+  $("#financial-provider-cost").textContent = formatMoney(financials.provider_cost_usd);
+  $("#financial-allowance").textContent = formatMoney(financials.allowance_debit_usd);
+  $("#financial-charge").textContent = formatMoney(financials.customer_charge_usd);
+  $("#financial-reconciliation").textContent = formatMoney(financials.reconciliation_adjustment_usd);
 }
 
 function renderUsage(usage) {
@@ -172,6 +191,25 @@ function renderPreference(strategy) {
   if (input) input.checked = true;
 }
 
+const splitList = (value) => String(value || "").split(",").map((item) => item.trim()).filter(Boolean);
+
+async function loadGovernance() {
+  if (state.organization?.role !== "owner") return;
+  const organizationId = state.organization.id;
+  const [credentials, policy] = await Promise.all([
+    api(`/v1/portal/organizations/${organizationId}/governance/provider-credentials`),
+    api(`/v1/portal/organizations/${organizationId}/governance/policy`),
+  ]);
+  $("#provider-credentials-table").innerHTML = credentials.data.map((credential) => `<tr><td><strong>${escapeHtml(titleCase(credential.provider))}</strong></td><td>${escapeHtml(credential.label)}</td><td><span class="status-badge ${credential.status === "active" ? "success" : "neutral"}">${escapeHtml(titleCase(credential.status))}</span></td><td>${credential.last_test_status ? `${escapeHtml(titleCase(credential.last_test_status))} · ${formatDate(credential.last_tested_at)}` : "Not tested"}</td><td><button class="text-button test-provider-credential" data-credential-id="${credential.id}">Test</button> <button class="text-button rotate-provider-credential" data-credential-id="${credential.id}">Rotate</button> <button class="text-button danger disable-provider-credential" data-credential-id="${credential.id}">Disable</button></td></tr>`).join("") || '<tr><td colspan="5" class="empty-state">No provider accounts connected.</td></tr>';
+  const form = $("#governance-policy-form");
+  form.elements.credential_mode.value = policy.credential_mode;
+  form.elements.allowed_providers.value = policy.allowed_providers.join(", ");
+  form.elements.allowed_models.value = policy.allowed_models.join(", ");
+  form.elements.allowed_regions.value = policy.allowed_regions.join(", ");
+  form.elements.minimum_quality.value = policy.minimum_quality;
+  form.elements.metadata_retention_days.value = policy.metadata_retention_days;
+}
+
 function showPage(name) {
   $$("[data-page]").forEach((page) => page.classList.toggle("hidden", page.dataset.page !== name));
   $$("[data-view]").forEach((item) => item.classList.toggle("is-active", item.dataset.view === name));
@@ -186,8 +224,280 @@ async function loadPage(name) {
   if (name === "keys") return loadKeys();
   if (name === "service-accounts") return loadServiceAccounts();
   if (name === "routing") return loadRouting();
+  if (name === "governance") return loadGovernance();
+  if (name === "admin-models") return loadAdminModels();
+  if (name === "admin-evaluations") return loadAdminEvaluations();
   if (name === "team") return loadMembers();
   if (name === "audit") return loadAudit();
+}
+
+async function loadAdminEvaluations() {
+  if (state.account?.platform_role !== "platform_operator") return;
+  const [runs, scores, datasets, catalog, policies, rollout, summary] = await Promise.all([
+    api("/v1/portal/admin/evaluations/runs?limit=100"),
+    api("/v1/portal/admin/evaluations/scores"),
+    api("/v1/portal/admin/evaluations/datasets"),
+    api("/v1/portal/admin/models"),
+    api("/v1/portal/admin/routing/policies"),
+    api("/v1/portal/admin/routing/rollout"),
+    api("/v1/portal/admin/routing/summary?window_hours=24"),
+  ]);
+  state.adminEvaluationDatasets = datasets.data;
+  state.adminEvaluationModels = catalog.data.filter((model) => model.availability === "available");
+  state.adminRoutingPolicies = policies.data;
+  state.adminRoutingRollout = rollout;
+  $("#evaluation-run-count").textContent = formatNumber(runs.data.length);
+  $("#evaluation-completed-count").textContent = formatNumber(runs.data.filter((run) => run.status === "completed").length);
+  $("#evaluation-failure-count").textContent = formatNumber(runs.data.reduce((total, run) => total + run.failed_case_count, 0));
+  $("#score-version-count").textContent = formatNumber(scores.data.length);
+  $("#evaluation-runs-table").innerHTML = runs.data.map((run) => {
+    const statusClass = run.status === "completed" ? "success" : run.status === "failed" ? "danger" : run.status === "running" ? "warning" : "neutral";
+    const actions = [
+      run.status === "pending" ? `<button class="text-button execute-evaluation" data-run-id="${escapeHtml(run.id)}" data-run-label="${escapeHtml(`${run.provider} / ${run.model}`)}">Run</button>` : "",
+      run.status === "completed" ? `<button class="text-button publish-evaluation-scores" data-run-id="${escapeHtml(run.id)}">Publish scores</button>` : "",
+      run.failed_case_count > 0 ? `<button class="text-button review-evaluation-failures" data-run-id="${escapeHtml(run.id)}" data-run-label="${escapeHtml(`${run.provider} / ${run.model}`)}">Failures</button>` : "",
+    ].filter(Boolean).join(" ");
+    return `<tr><td><strong>${escapeHtml(run.dataset_name)}</strong><br><code>${escapeHtml(run.dataset_version)}</code></td><td>${escapeHtml(titleCase(run.provider))}<br><code>${escapeHtml(run.model)}</code></td><td><span class="status-badge ${statusClass}">${escapeHtml(titleCase(run.status))}</span></td><td>${formatNumber(run.case_count)}</td><td>${formatNumber(run.failed_case_count)}</td><td>${run.average_score === null ? "—" : `${Math.round(Number(run.average_score) * 100)} / 100`}</td><td>${formatMoney(run.total_cost_usd)}</td><td>${run.completed_at ? formatDate(run.completed_at) : "—"}</td><td>${actions}</td></tr>`;
+  }).join("") || '<tr><td colspan="9" class="empty-state">No evaluation runs yet. Use the operator CLI to create and execute one.</td></tr>';
+  $("#score-versions-table").innerHTML = scores.data.map((score) => {
+    const statusClass = score.status === "active" ? "success" : score.status === "draft" ? "warning" : "neutral";
+    const action = score.status === "draft" ? "activate" : score.status === "retired" ? "rollback" : "";
+    const controls = `<button class="text-button compare-score-version" data-provider="${escapeHtml(score.provider)}" data-model="${escapeHtml(score.model)}" data-version="${escapeHtml(score.score_version)}">Compare</button>${action ? ` <button class="text-button change-score-activation" data-provider="${escapeHtml(score.provider)}" data-model="${escapeHtml(score.model)}" data-version="${escapeHtml(score.score_version)}" data-action="${action}">${escapeHtml(titleCase(action))}</button>` : ""}`;
+    return `<tr><td><strong>${escapeHtml(titleCase(score.provider))}</strong><br><code>${escapeHtml(score.model)}</code></td><td><code>${escapeHtml(score.score_version)}</code></td><td><span class="status-badge ${statusClass}">${escapeHtml(titleCase(score.status))}</span></td><td>${Math.round(Number(score.weighted_quality_score) * 100)} / 100</td><td>${formatNumber(score.sample_count)}</td><td>${formatNumber(score.score_count)}</td><td>${score.task_categories.map((item) => escapeHtml(titleCase(item))).join(", ")}</td><td>${score.valid_until ? formatDate(score.valid_until) : "Not active"}</td><td>${controls}</td></tr>`;
+  }).join("") || '<tr><td colspan="9" class="empty-state">No score versions have been generated.</td></tr>';
+  const rolloutClass = rollout.mode === "live" ? "warning" : rollout.mode === "shadow" ? "success" : "neutral";
+  $("#routing-rollout-mode").textContent = `${titleCase(rollout.mode)} routing`;
+  $("#routing-rollout-source").textContent = `${titleCase(rollout.source)} · v${rollout.version ?? "—"}`;
+  $("#routing-rollout-source").className = `status-badge ${rolloutClass}`;
+  $("#routing-rollout-canary").textContent = `${formatNumber(rollout.canary_percent)}%`;
+  $("#routing-rollout-allowlist").textContent = formatNumber(rollout.customer_allowlist.length);
+  $("#routing-rollout-policy").textContent = rollout.required_policy_version || "Not pinned";
+  $("#routing-rollout-score").textContent = rollout.required_score_version || "Not pinned";
+  $("#routing-summary-requests").textContent = formatNumber(summary.request_count);
+  const leadingRoute = summary.concentration[0];
+  $("#routing-summary-concentration").textContent = leadingRoute ? `${leadingRoute.provider} / ${leadingRoute.model} · ${Math.round(leadingRoute.share * 100)}%` : "No routing data";
+  $("#routing-summary-cost").textContent = formatMoney(summary.current_cost_usd);
+  $("#routing-summary-drift").textContent = summary.cost_drift_percent === null ? "No prior-window comparison" : `${summary.cost_drift_percent >= 0 ? "+" : ""}${summary.cost_drift_percent.toFixed(1)}% vs prior 24h`;
+  $("#routing-summary-evidence").textContent = summary.evidence_valid_until ? formatDate(summary.evidence_valid_until) : "Not active";
+  $("#routing-summary-evidence-detail").textContent = summary.evidence_expired_count ? `${formatNumber(summary.evidence_expired_count)} expired score rows` : `${summary.active_policy_version || "No policy"} · ${summary.active_score_version || "No score set"}`;
+  $("#routing-summary-alert").textContent = titleCase(summary.alert_state);
+  $("#routing-summary-alert-detail").textContent = summary.alert_reasons.length ? summary.alert_reasons.map(titleCase).join(" · ") : "All routing safety checks pass";
+  $("#routing-grafana-link").href = summary.grafana_url;
+  $("#routing-concentration-list").innerHTML = summary.concentration.map((item) => `<div class="decision-item"><div><strong>${escapeHtml(titleCase(item.provider))} / ${escapeHtml(item.model)}</strong><p class="muted">${formatNumber(item.request_count)} requests</p></div><strong>${Math.round(item.share * 100)}%</strong></div>`).join("") || '<p class="empty-state">No routing decisions yet.</p>';
+  $("#routing-classifier-list").innerHTML = summary.classifier_distribution.map((item) => `<div class="decision-item"><div><strong>${escapeHtml(titleCase(item.task_category))}</strong><p class="muted">${escapeHtml(titleCase(item.difficulty))} · ${formatNumber(item.request_count)} requests</p></div><strong>${Math.round(item.share * 100)}%</strong></div>`).join("") || '<p class="empty-state">No classified requests yet.</p>';
+  $("#routing-policies-table").innerHTML = policies.data.map((policy) => {
+    const statusClass = policy.status === "active" ? "success" : policy.status === "draft" ? "warning" : "neutral";
+    const action = policy.status === "draft" ? "activate" : policy.status === "retired" ? "rollback" : "";
+    const control = action ? `<button class="text-button change-routing-policy" data-version="${escapeHtml(policy.version)}" data-action="${action}">${escapeHtml(titleCase(action))}</button>` : "";
+    return `<tr><td><code>${escapeHtml(policy.version)}</code></td><td><span class="status-badge ${statusClass}">${escapeHtml(titleCase(policy.status))}</span></td><td><code>${escapeHtml(policy.classifier_version)}</code></td><td><code>${escapeHtml(policy.score_version)}</code></td><td>${formatNumber(policy.minimum_sample_count)}</td><td>${escapeHtml(titleCase(policy.cold_start_mode))}</td><td>${policy.activated_at ? formatDate(policy.activated_at) : "—"}</td><td>${control}</td></tr>`;
+  }).join("") || '<tr><td colspan="8" class="empty-state">No routing policies exist.</td></tr>';
+}
+
+function openRoutingRolloutDialog() {
+  const rollout = state.adminRoutingRollout;
+  if (!rollout) return;
+  openDialog({ eyebrow: "CONTROLLED RELEASE", title: "Change routing rollout", content: `<form id="routing-rollout-form"><label>Mode<select name="mode"><option value="baseline">Baseline only</option><option value="shadow">Shadow observation</option><option value="live">Live canary</option></select></label><label>Live canary percentage<input name="canary_percent" type="number" min="0" max="100" value="${Number(rollout.canary_percent)}" required></label><label>Internal customer IDs<textarea name="customer_allowlist" rows="3" placeholder="One UUID per line">${escapeHtml(rollout.customer_allowlist.join("\n"))}</textarea></label><label>Policy version pin<input name="required_policy_version" maxlength="64" value="${escapeHtml(rollout.required_policy_version || "")}"></label><label>Score version pin<input name="required_score_version" maxlength="64" value="${escapeHtml(rollout.required_score_version || "")}"></label><label>Reason<textarea name="reason" rows="3" minlength="3" maxlength="500" required></textarea></label><label class="confirmation-check"><input name="confirmed" type="checkbox" required> I reviewed the evidence pins and rollout scope.</label><button class="button primary" type="submit">Apply rollout</button></form>` });
+  const form = $("#routing-rollout-form");
+  form.elements.mode.value = rollout.mode;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const values = new FormData(form);
+      const mode = values.get("mode");
+      const baseline = mode === "baseline";
+      const shadow = mode === "shadow";
+      const allowlist = baseline || shadow ? [] : String(values.get("customer_allowlist") || "").split(/[\s,]+/).filter(Boolean);
+      await api("/v1/portal/admin/routing/rollout", { method: "PUT", body: { mode, canary_percent: baseline || shadow ? 0 : Number(values.get("canary_percent")), customer_allowlist: allowlist, required_policy_version: baseline ? null : String(values.get("required_policy_version") || "").trim() || null, required_score_version: baseline ? null : String(values.get("required_score_version") || "").trim() || null, reason: values.get("reason"), confirmation: "CHANGE_ROUTING_ROLLOUT" } });
+      $("#form-dialog").close(); toast("Routing rollout updated and audited."); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+function openEmergencyBaselineDialog() {
+  openDialog({ eyebrow: "INCIDENT CONTROL", title: "Return all traffic to baseline", content: '<form id="emergency-baseline-form"><p>This immediately disables shadow and live intelligent routing, clears the canary and allowlist, and removes evidence pins.</p><label>Incident reason<textarea name="reason" rows="4" minlength="3" maxlength="500" required></textarea></label><label class="confirmation-check"><input name="confirmed" type="checkbox" required> I understand this changes routing for every customer.</label><button class="button danger" type="submit">Enable emergency baseline</button></form>' });
+  const form = $("#emergency-baseline-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const reason = new FormData(form).get("reason");
+      await api("/v1/portal/admin/routing/rollout/emergency-baseline", { method: "POST", body: { reason, confirmation: "EMERGENCY_BASELINE" } });
+      $("#form-dialog").close(); toast("All traffic now uses baseline routing."); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+function openRoutingPolicyDialog(version, action) {
+  openDialog({ eyebrow: "POLICY CHANGE", title: `${titleCase(action)} ${version}`, content: `<form id="routing-policy-form"><p>This changes the active rules used with pinned model evidence.</p><label>Reason<textarea name="reason" rows="4" minlength="3" maxlength="500" required></textarea></label><label class="confirmation-check"><input name="confirmed" type="checkbox" required> I reviewed the policy and understand the routing impact.</label><button class="button ${action === "rollback" ? "danger" : "primary"}" type="submit">${escapeHtml(titleCase(action))} policy</button></form>` });
+  const form = $("#routing-policy-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const reason = new FormData(form).get("reason");
+      await api("/v1/portal/admin/routing/policies/activation", { method: "POST", body: { version, action, reason, confirmation: "CHANGE_ROUTING_POLICY" } });
+      $("#form-dialog").close(); toast(`Routing policy ${action === "rollback" ? "rolled back" : "activated"}.`); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+async function loadEvaluationFailures(runId, label) {
+  const payload = await api(`/v1/portal/admin/evaluations/runs/${runId}/failures?limit=100`);
+  $("#evaluation-failures-card").classList.remove("hidden");
+  $("#evaluation-failures-title").textContent = `Failed cases · ${label}`;
+  $("#evaluation-failures-table").innerHTML = payload.data.map((failure) => `<tr><td><code>${escapeHtml(failure.case_external_id)}</code></td><td>${escapeHtml(titleCase(failure.task_category))} · ${escapeHtml(titleCase(failure.difficulty))}</td><td>${escapeHtml(titleCase(failure.outcome))}</td><td>${failure.score === null ? "—" : `${Math.round(Number(failure.score) * 100)} / 100`}</td><td>${escapeHtml(failure.error_code || "—")}</td><td>${formatNumber(failure.prompt_tokens + failure.completion_tokens)}</td><td>${formatMoney(failure.cost_usd)}</td><td>${formatNumber(failure.latency_ms)} ms</td></tr>`).join("") || '<tr><td colspan="8" class="empty-state">No failed or zero-score cases were found.</td></tr>';
+}
+
+function openEvaluationDialog() {
+  const datasets = state.adminEvaluationDatasets.map((dataset, index) => `<option value="${index}">${escapeHtml(dataset.name)} / ${escapeHtml(dataset.version)} · ${formatNumber(dataset.case_count)} cases</option>`).join("");
+  const models = state.adminEvaluationModels.map((model, index) => `<option value="${index}">${escapeHtml(titleCase(model.provider))} / ${escapeHtml(model.model)}</option>`).join("");
+  if (!datasets || !models) { toast("An active dataset and available model are required.", true); return; }
+  openDialog({ eyebrow: "GUARDED EVALUATION", title: "Create an evaluation run", content: `<form id="evaluation-create-form"><label>Dataset<select name="dataset_index">${datasets}</select></label><label>Provider / model<select name="model_index">${models}</select></label><div id="evaluation-preflight" class="preview-card"><p class="muted">Preview the maximum token cost before creating the run. No provider call happens during preview.</p></div><button class="button primary" type="submit">Preview cost</button></form>` });
+  const form = $("#evaluation-create-form");
+  const clearPreview = () => { delete form.dataset.preflight; $("button[type='submit']", form).textContent = "Preview cost"; };
+  $$('select', form).forEach((select) => select.addEventListener("change", clearPreview));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const dataset = state.adminEvaluationDatasets[Number(form.elements.dataset_index.value)];
+      const model = state.adminEvaluationModels[Number(form.elements.model_index.value)];
+      const selection = { dataset_name: dataset.name, dataset_version: dataset.version, provider: model.provider, model: model.model };
+      if (!form.dataset.preflight) {
+        const preview = await api("/v1/portal/admin/evaluations/preflight", { method: "POST", body: selection });
+        form.dataset.preflight = JSON.stringify(preview);
+        $("#evaluation-preflight").innerHTML = `<p class="eyebrow">MAXIMUM ESTIMATE</p><strong>${formatMoney(preview.estimated_max_cost_usd)}</strong><p class="muted">${formatNumber(preview.case_count)} cases · up to ${formatNumber(preview.estimated_input_tokens + preview.maximum_output_tokens)} tokens${preview.paid_provider ? " · paid provider" : " · free provider"}</p><p class="muted">Creating this run does not call the provider. Execution remains a separate confirmation.</p>`;
+        $("button[type='submit']", form).textContent = "Create pending run";
+      } else {
+        const preview = JSON.parse(form.dataset.preflight);
+        await api("/v1/portal/admin/evaluations/runs", { method: "POST", body: { ...selection, approved_max_cost_usd: preview.estimated_max_cost_usd, confirmation: "CREATE_EVALUATION" } });
+        $("#form-dialog").close(); toast("Pending evaluation created. Review it before running."); await loadAdminEvaluations();
+      }
+    } catch (error) { toast(error.message, true); clearPreview(); }
+    finally { setBusy(form, false); }
+  });
+}
+
+function openEvaluationExecutionDialog(runId, label) {
+  openDialog({ eyebrow: "PAID ACTION", title: `Run ${label}`, content: `<form id="evaluation-execute-form"><p>This calls the configured provider for every unfinished case. The run will stop before starting if current prices exceed its approved ceiling.</p><label class="confirmation-check"><input name="confirmed" type="checkbox" required> I understand this may consume paid provider tokens.</label><button class="button danger" type="submit">Run evaluation</button></form>` });
+  const form = $("#evaluation-execute-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const result = await api(`/v1/portal/admin/evaluations/runs/${runId}/execute`, { method: "POST", body: { confirmation: "RUN_EVALUATION" } });
+      $("#form-dialog").close(); toast(`Evaluation completed: ${result.completed_cases} cases, ${formatMoney(result.total_cost_usd)}.`); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+function openScorePublishDialog(runId) {
+  openDialog({ eyebrow: "VERSIONED EVIDENCE", title: "Publish draft scores", content: `<form id="score-publish-form"><label>Score version<input name="score_version" maxlength="64" placeholder="scores-2026-11" required></label><p class="muted preview-note">Only complete runs without failed cases can produce an immutable draft score version.</p><button class="button primary" type="submit">Publish draft</button></form>` });
+  const form = $("#score-publish-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const score_version = String(new FormData(form).get("score_version") || "").trim();
+      await api(`/v1/portal/admin/evaluations/runs/${runId}/scores`, { method: "POST", body: { score_version } });
+      $("#form-dialog").close(); toast("Draft score version published."); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+async function openScoreComparisonDialog(provider, model, version) {
+  const query = new URLSearchParams({ provider, model, score_version: version });
+  const comparison = await api(`/v1/portal/admin/evaluations/scores/compare?${query}`);
+  const rows = comparison.rows.map((row) => `<tr><td>${escapeHtml(titleCase(row.task_category))} · ${escapeHtml(titleCase(row.difficulty))}</td><td>${Math.round(Number(row.candidate_quality) * 100)} / 100</td><td>${row.active_quality === null ? "—" : `${Math.round(Number(row.active_quality) * 100)} / 100`}</td><td>${row.quality_delta === null ? "—" : `${Number(row.quality_delta) >= 0 ? "+" : ""}${Math.round(Number(row.quality_delta) * 100)} points`}</td><td>${formatNumber(row.candidate_samples)}</td></tr>`).join("");
+  openDialog({ eyebrow: "EVIDENCE COMPARISON", title: `${provider} / ${model} · ${version}`, content: `<p class="muted">Active baseline: <code>${escapeHtml(comparison.active_version || "none")}</code></p><div class="table-wrap"><table><thead><tr><th>Task</th><th>Candidate</th><th>Active</th><th>Delta</th><th>Samples</th></tr></thead><tbody>${rows}</tbody></table></div>` });
+}
+
+function openScoreActivationDialog(provider, model, version, action) {
+  openDialog({ eyebrow: "ROUTING EVIDENCE CHANGE", title: `${titleCase(action)} ${version}`, content: `<form id="score-activation-form"><p>This changes the quality evidence eligible for routing for <strong>${escapeHtml(provider)} / ${escapeHtml(model)}</strong>.</p><label>Reason<textarea name="reason" rows="4" minlength="3" maxlength="500" required placeholder="Record the evidence and operational reason."></textarea></label><label>Validity days<input name="valid_days" type="number" min="1" max="365" value="30" required></label><label class="confirmation-check"><input name="confirmed" type="checkbox" required> I reviewed the score comparison and understand the routing impact.</label><button class="button ${action === "rollback" ? "danger" : "primary"}" type="submit">${escapeHtml(titleCase(action))} score set</button></form>` });
+  const form = $("#score-activation-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const values = new FormData(form);
+      await api("/v1/portal/admin/evaluations/scores/activation", { method: "POST", body: { provider, model, score_version: version, action, reason: values.get("reason"), valid_days: Number(values.get("valid_days")), minimum_samples: 5, confirmation: "CHANGE_SCORE_SET" } });
+      const verb = action === "rollback" ? "rolled back" : "activated";
+      $("#form-dialog").close(); toast(`Score set ${verb}.`); await loadAdminEvaluations();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+async function loadAdminModels() {
+  if (state.account?.platform_role !== "platform_operator") return;
+  const [catalog, proposals] = await Promise.all([
+    api("/v1/portal/admin/models"),
+    api("/v1/portal/admin/pricing-proposals?limit=100"),
+  ]);
+  state.adminModels = catalog.data;
+  $("#model-catalog-table").innerHTML = catalog.data.map((model) => {
+    const available = model.availability === "available";
+    const context = model.context_window_tokens === null
+      ? '<span class="muted">Not declared</span>'
+      : `${formatNumber(model.context_window_tokens)} tokens`;
+    const capabilities = model.capabilities
+      .map((capability) => `<span class="catalog-chip">${escapeHtml(titleCase(capability))}</span>`)
+      .join("");
+    const routing = model.auto_selectable
+      ? `Automatic · up to ${escapeHtml(titleCase(model.max_complexity))}`
+      : "Explicit only";
+    return `<tr><td><strong>${escapeHtml(titleCase(model.provider))}</strong><br><code>${escapeHtml(model.model)}</code></td><td><span class="status-badge ${available ? "success" : "neutral"}">${escapeHtml(titleCase(model.availability))}</span></td><td>${formatMoney(model.input_cost_per_million_usd)}</td><td>${formatMoney(model.output_cost_per_million_usd)}</td><td>${context}</td><td><div class="catalog-chips">${capabilities}</div></td><td>${formatNumber(model.estimated_latency_ms)} ms</td><td>${Math.round(Number(model.quality_score) * 100)} / 100</td><td>${routing}</td></tr>`;
+  }).join("") || '<tr><td colspan="9" class="empty-state">No models are configured.</td></tr>';
+  $("#pricing-proposals-table").innerHTML = proposals.data.map((proposal) => {
+    const statusClass = proposal.status === "approved" ? "success" : proposal.status === "rejected" ? "danger" : "warning";
+    const canReview = proposal.status === "pending" && proposal.proposed_by_user_id !== state.account.user_id;
+    const actions = canReview
+      ? `<button class="text-button review-pricing" data-proposal-id="${escapeHtml(proposal.id)}" data-decision="approved">Approve</button> <button class="text-button review-pricing" data-proposal-id="${escapeHtml(proposal.id)}" data-decision="rejected">Reject</button>`
+      : proposal.status === "pending" ? '<span class="muted">Independent reviewer required</span>' : "";
+    return `<tr><td><strong>${escapeHtml(titleCase(proposal.provider))}</strong><br><code>${escapeHtml(proposal.model)}</code></td><td>${formatMoney(proposal.input_cost_per_million_usd)}</td><td>${formatMoney(proposal.output_cost_per_million_usd)}</td><td><a href="${escapeHtml(proposal.source_url)}" target="_blank" rel="noopener noreferrer">Evidence ↗</a></td><td><span class="status-badge ${statusClass}">${escapeHtml(titleCase(proposal.status))}</span></td><td>${formatDate(proposal.created_at)}</td><td>${actions}</td></tr>`;
+  }).join("") || '<tr><td colspan="7" class="empty-state">No pricing changes have been proposed.</td></tr>';
+}
+
+function openPricingProposalDialog() {
+  const options = state.adminModels
+    .filter((model) => ["openai", "anthropic", "local"].includes(model.provider))
+    .map((model) => `<option value="${escapeHtml(model.provider)}" data-model="${escapeHtml(model.model)}" data-input="${model.input_cost_per_million_usd}" data-output="${model.output_cost_per_million_usd}">${escapeHtml(titleCase(model.provider))} / ${escapeHtml(model.model)}</option>`)
+    .join("");
+  openDialog({ eyebrow: "PRICING CONTROL", title: "Propose a price update", content: `<form id="pricing-proposal-form"><label>Provider / model<select name="provider">${options}</select></label><label>Model<input name="model" maxlength="128" required></label><div class="form-grid two"><label>Input USD per 1M tokens<input name="input_cost_per_million_usd" type="number" min="0" step="0.000001" required></label><label>Output USD per 1M tokens<input name="output_cost_per_million_usd" type="number" min="0" step="0.000001" required></label></div><label>Official pricing source URL<input name="source_url" type="url" placeholder="https://provider.example/pricing" required></label><label>Reason for change<textarea name="rationale" rows="3" minlength="10" maxlength="1000" required></textarea></label><p class="muted preview-note">A different platform operator must review this proposal. Approval does not silently change live routing.</p><button class="button primary" type="submit">Submit proposal</button></form>` });
+  const form = $("#pricing-proposal-form");
+  const provider = form.elements.provider;
+  const syncModel = () => {
+    const selected = provider.selectedOptions[0];
+    form.elements.model.value = selected?.dataset.model || "";
+    form.elements.input_cost_per_million_usd.value = selected?.dataset.input || "";
+    form.elements.output_cost_per_million_usd.value = selected?.dataset.output || "";
+  };
+  provider.addEventListener("change", syncModel); syncModel();
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const values = Object.fromEntries(new FormData(form));
+      values.input_cost_per_million_usd = Number(values.input_cost_per_million_usd);
+      values.output_cost_per_million_usd = Number(values.output_cost_per_million_usd);
+      await api("/v1/portal/admin/pricing-proposals", { method: "POST", body: values });
+      $("#form-dialog").close(); toast("Pricing proposal submitted for independent review.");
+      await loadAdminModels();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
+}
+
+function openPricingReviewDialog(proposalId, decision) {
+  openDialog({ eyebrow: "INDEPENDENT REVIEW", title: `${titleCase(decision)} price proposal`, content: `<form id="pricing-review-form"><label>Review note<textarea name="review_note" rows="4" minlength="3" maxlength="1000" required placeholder="Record the evidence you checked and why."></textarea></label><p class="muted preview-note">This decision is written to the immutable platform audit trail.</p><button class="button ${decision === "rejected" ? "danger" : "primary"}" type="submit">${escapeHtml(titleCase(decision))}</button></form>` });
+  const form = $("#pricing-review-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(form, true);
+    try {
+      const review_note = new FormData(form).get("review_note");
+      await api(`/v1/portal/admin/pricing-proposals/${proposalId}/review`, { method: "POST", body: { decision, review_note } });
+      $("#form-dialog").close(); toast(`Pricing proposal ${decision}.`); await loadAdminModels();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(form, false); }
+  });
 }
 
 async function loadKeys() {
@@ -451,8 +761,35 @@ function bindEvents() {
   });
 
   $("#new-key-button").addEventListener("click", openCreateKeyDialog);
+  $("#new-provider-credential").addEventListener("click", openProviderCredentialDialog);
   $("#new-service-account-button").addEventListener("click", openCreateServiceAccountDialog);
+  $("#new-pricing-proposal-button").addEventListener("click", openPricingProposalDialog);
+  $("#new-evaluation-button").addEventListener("click", openEvaluationDialog);
+  $("#edit-routing-rollout").addEventListener("click", openRoutingRolloutDialog);
+  $("#emergency-routing-baseline").addEventListener("click", openEmergencyBaselineDialog);
   $("#invite-button").addEventListener("click", openInviteDialog);
+  $("#pricing-proposals-table").addEventListener("click", (event) => {
+    const button = event.target.closest(".review-pricing");
+    if (button) openPricingReviewDialog(button.dataset.proposalId, button.dataset.decision);
+  });
+  $("#evaluation-runs-table").addEventListener("click", (event) => {
+    const execute = event.target.closest(".execute-evaluation");
+    if (execute) { openEvaluationExecutionDialog(execute.dataset.runId, execute.dataset.runLabel); return; }
+    const publish = event.target.closest(".publish-evaluation-scores");
+    if (publish) { openScorePublishDialog(publish.dataset.runId); return; }
+    const failures = event.target.closest(".review-evaluation-failures");
+    if (failures) loadEvaluationFailures(failures.dataset.runId, failures.dataset.runLabel).catch((error) => toast(error.message, true));
+  });
+  $("#score-versions-table").addEventListener("click", (event) => {
+    const compare = event.target.closest(".compare-score-version");
+    if (compare) { openScoreComparisonDialog(compare.dataset.provider, compare.dataset.model, compare.dataset.version).catch((error) => toast(error.message, true)); return; }
+    const activation = event.target.closest(".change-score-activation");
+    if (activation) openScoreActivationDialog(activation.dataset.provider, activation.dataset.model, activation.dataset.version, activation.dataset.action);
+  });
+  $("#routing-policies-table").addEventListener("click", (event) => {
+    const button = event.target.closest(".change-routing-policy");
+    if (button) openRoutingPolicyDialog(button.dataset.version, button.dataset.action);
+  });
   $("#keys-table").addEventListener("click", async (event) => {
     const rotateButton = event.target.closest(".rotate-key");
     if (rotateButton) {
@@ -477,6 +814,44 @@ function bindEvents() {
       toast("Service account revoked."); await loadServiceAccounts();
     } catch (error) { toast(error.message, true); }
   });
+  $("#governance-policy-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(event.currentTarget, true);
+    try {
+      const values = new FormData(event.currentTarget);
+      await api(`/v1/portal/organizations/${state.organization.id}/governance/policy`, { method: "PUT", body: {
+        credential_mode: values.get("credential_mode"),
+        allowed_providers: splitList(values.get("allowed_providers")),
+        allowed_models: splitList(values.get("allowed_models")),
+        allowed_regions: splitList(values.get("allowed_regions")),
+        minimum_quality: Number(values.get("minimum_quality")),
+        metadata_retention_days: Number(values.get("metadata_retention_days")),
+        prompt_retention_enabled: false,
+      } });
+      toast("Governance policy saved."); await loadGovernance();
+    } catch (error) { toast(error.message, true); }
+    finally { setBusy(event.currentTarget, false); }
+  });
+  $("#provider-credentials-table").addEventListener("click", async (event) => {
+    const testButton = event.target.closest(".test-provider-credential");
+    const rotateButton = event.target.closest(".rotate-provider-credential");
+    const disableButton = event.target.closest(".disable-provider-credential");
+    try {
+      if (testButton) {
+        const result = await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${testButton.dataset.credentialId}/test`, { method: "POST" });
+        toast(`Provider connection ${result.status}.`, result.status !== "passed");
+      } else if (rotateButton) {
+        const apiKey = window.prompt("Enter the replacement provider API key. It will not be shown again.");
+        if (!apiKey) return;
+        await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${rotateButton.dataset.credentialId}/rotate`, { method: "POST", body: { api_key: apiKey } });
+        toast("Provider credential rotated.");
+      } else if (disableButton) {
+        if (!window.confirm("Disable this provider credential?")) return;
+        await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials/${disableButton.dataset.credentialId}`, { method: "DELETE" });
+        toast("Provider credential disabled.");
+      } else return;
+      await loadGovernance();
+    } catch (error) { toast(error.message, true); }
+  });
 }
 
 function openPasswordResetConfirm(token) {
@@ -498,6 +873,18 @@ function openCreateKeyDialog() {
       const created = await api(`/v1/portal/organizations/${state.organization.id}/api-keys`, { method: "POST", body: values });
       showOneTimeSecret("Save this key now", created.token, "You will not be able to see it again.");
       await loadKeys();
+    } catch (error) { toast(error.message, true); setBusy(event.currentTarget, false); }
+  });
+}
+
+function openProviderCredentialDialog() {
+  openDialog({ eyebrow: "PROVIDER CONNECTION", title: "Connect a provider account", content: '<form id="provider-credential-form"><label>Provider<select name="provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></label><label>Label<input name="label" maxlength="100" placeholder="Production account" required></label><label>Provider API key<input name="api_key" type="password" minlength="8" autocomplete="off" required></label><p class="muted">The key is encrypted before storage and is never returned by the API.</p><button class="button primary" type="submit">Connect provider</button></form>' });
+  $("#provider-credential-form").addEventListener("submit", async (event) => {
+    event.preventDefault(); setBusy(event.currentTarget, true);
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      await api(`/v1/portal/organizations/${state.organization.id}/governance/provider-credentials`, { method: "POST", body: values });
+      $("#form-dialog").close(); toast("Provider account connected."); await loadGovernance();
     } catch (error) { toast(error.message, true); setBusy(event.currentTarget, false); }
   });
 }

@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This guide describes a small production deployment of the LLM Gateway. The
+This guide describes a small production deployment of InferDispatch. The
 repository's default Compose stack is intended for local development and CI;
 it exposes data and monitoring ports and enables anonymous Grafana access, so
 it must not be deployed unchanged on a public host.
@@ -31,8 +31,29 @@ APP_ENV=production
 DATABASE_URL=postgresql+asyncpg://gateway:<password>@<database-host>:5432/gateway
 REDIS_URL=redis://:<password>@<redis-host>:6379/0
 GATEWAY_API_KEY_PEPPER=<long-random-secret>
-TRUSTED_HOSTS=api.example.com
+TRUSTED_HOSTS=api.inferdispatch.com,inferdispatch.com
+PORTAL_PUBLIC_BASE_URL=https://inferdispatch.com
+GRAFANA_PUBLIC_URL=https://ops.inferdispatch.com/d/inferdispatch-overview/inferdispatch-overview
 ```
+
+The `inferdispatch.com` hostnames are the approved production names, but DNS
+must not be activated until the domain has been purchased and the server is
+ready. Keep the Grafana hostname private or identity-protected.
+
+For the approved single-server private beta, copy `.env.production.example` to
+`.env.production`, replace every placeholder using a password manager, and run:
+
+```bash
+docker compose --env-file .env.production -f compose.production.yaml config
+docker compose --env-file .env.production -f compose.production.yaml up -d --build
+```
+
+The standalone production Compose file publishes only Caddy on ports 80 and
+443. PostgreSQL, Redis, Prometheus, Grafana, and the application port stay on
+the private Compose network. Caddy obtains HTTPS certificates after DNS points
+the three configured hostnames at the server. If the generated Caddy password
+hash contains `$`, escape each one as `$$` in `.env.production` before running
+Compose.
 
 Enable only the provider adapters that are meant to receive traffic. For
 example, set `OPENAI_ENABLED=true` and `OPENAI_API_KEY`, or
@@ -49,8 +70,8 @@ a coordinated API-key rotation plan.
 Build an immutable image from a reviewed commit and tag it with that commit:
 
 ```bash
-docker build --pull -t registry.example.com/llm-gateway:<git-sha> .
-docker push registry.example.com/llm-gateway:<git-sha>
+docker build --pull -t registry.example.com/inferdispatch:<git-sha> .
+docker push registry.example.com/inferdispatch:<git-sha>
 ```
 
 Before starting the new application version, run the database migration once
@@ -59,7 +80,7 @@ as a release job using the same image and production secrets:
 ```bash
 docker run --rm \
   --env-file /secure/path/gateway.env \
-  registry.example.com/llm-gateway:<git-sha> \
+  registry.example.com/inferdispatch:<git-sha> \
   alembic upgrade head
 ```
 
@@ -82,7 +103,7 @@ After deployment, issue a dedicated low-privilege smoke-test API key and run:
 
 ```bash
 python scripts/e2e_smoke.py \
-  --base-url https://api.example.com \
+  --base-url https://api.inferdispatch.com \
   --api-key "$GATEWAY_API_KEY"
 ```
 

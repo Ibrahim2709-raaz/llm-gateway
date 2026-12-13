@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Python
 __pycache__/
@@ -12,6 +13,7 @@ __pycache__/
 .coverage
 .venv*/
 venv/
+node_modules/
 dist/
 build/
 *.egg-info/
