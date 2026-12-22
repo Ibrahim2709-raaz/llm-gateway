@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.config import get_settings
+from app.observability.slo import evaluate_slo_status
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
@@ -67,3 +68,14 @@ async def readiness(request: Request, response: Response) -> ReadinessResponse:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return ReadinessResponse(status="unavailable", checks=checks)
     return ReadinessResponse(status="ready", checks=checks)
+
+
+@router.get("/slo", operation_id="getSloStatus")
+async def slo_status(request: Request) -> dict[str, object]:
+    resources = request.app.state.resources
+    timeout = get_settings().dependency_check_timeout_seconds
+    database_ready, redis_ready = await asyncio.gather(
+        database_is_available(resources.database_engine, timeout),
+        redis_is_available(resources.redis, timeout),
+    )
+    return evaluate_slo_status(database_ok=database_ready, redis_ok=redis_ready)

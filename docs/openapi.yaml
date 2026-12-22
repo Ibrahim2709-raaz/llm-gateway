@@ -69,6 +69,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReadinessResponse'
+  /health/slo:
+    get:
+      tags:
+      - Health
+      summary: Slo Status
+      operationId: getSloStatus
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Getslostatus
   /v1/usage:
     get:
       tags:
